@@ -57,7 +57,8 @@ class FakeErpClient implements ErpClient
         $order = [
             'erp_order_id' => 'ERP-'.str_pad((string) (count($this->orders) + 1), 5, '0', STR_PAD_LEFT),
             'status' => 'confirmed',
-            'total' => (float) collect($payload['items'])->sum(fn ($item) => (float) ($item['line_total'] ?? 0)),
+            'total' => (float) collect($payload['items'])->sum(fn ($item) => (float) ($item['line_total'] ?? 0))
+                + (float) ($payload['shipping'] ?? 0),
             'invoice' => $this->issueInvoice
                 ? ['number' => 'INV-2026-000123', 'status' => 'issued', 'url' => 'https://erp.example/invoices/INV-2026-000123.pdf']
                 : null,

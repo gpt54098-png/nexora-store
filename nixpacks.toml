@@ -1,0 +1,19 @@
+# Railway / nixpacks build for the store.
+#
+# PHP 8.4 + Node for the storefront build, MySQL or Postgres at runtime. The start command
+# runs migrations first: a fresh database on the platform has no tables, and the app 500s
+# until they exist.
+[phases.setup]
+nixPkgs = ["php84", "php84Extensions.pdo_mysql", "php84Extensions.pdo_pgsql", "php84Extensions.mbstring", "php84Extensions.openssl", "php84Extensions.tokenizer", "php84Extensions.xml", "php84Extensions.ctype", "php84Extensions.fileinfo", "php84Extensions.curl", "php84Extensions.bcmath", "nodejs_20", "composer"]
+
+[phases.install]
+cmds = ["composer install --no-dev --no-interaction --prefer-dist --no-scripts"]
+
+[phases.build]
+cmds = [
+  "cd frontend && npm ci && npm run build && cd ..",
+  "php artisan package:discover --ansi",
+]
+
+[start]
+cmd = "php artisan migrate --force && php artisan config:cache && php artisan serve --host=0.0.0.0 --port=${PORT:-8080}"

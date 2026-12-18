@@ -412,6 +412,9 @@ class HttpErpClient implements ErpClient
         $body = [
             'customerId' => $customerId,
             'externalRef' => $payload['external_id'] ?? null,
+            // Verified against the ERP: SalesOrders.Shipping, and Total = lines + shipping on
+            // both the draft and the atomic path. A free-delivery order sends 0.
+            'shipping' => round((float) ($payload['shipping'] ?? 0), 4),
             'lines' => $lines,
         ];
 

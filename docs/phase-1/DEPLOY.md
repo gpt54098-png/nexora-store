@@ -14,6 +14,32 @@ been run against it over that public URL, not over loopback.
 The service key and the seeded ids are **not in this repository and never will be**. They
 are entered straight into the deployed service's environment.
 
+## 0. Deploying to Railway / Render (Postgres or MySQL)
+
+The repo carries `nixpacks.toml` and `railway.json`, so the platform builds PHP 8.4 + the
+storefront and starts with `php artisan migrate --force` before serving. Nothing else is
+needed for a preview deploy.
+
+Both engines are supported. The migrations that had to rebuild an enum are driver-aware:
+MySQL rebuilds the column, Postgres swaps the check constraint, SQLite needs nothing. Set:
+
+```
+APP_KEY=<generated>            # php artisan key:generate --show
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://<the service url>
+DB_CONNECTION=pgsql            # or mysql
+DATABASE_URL=<from the platform>   # or DB_HOST/DB_PORT/DB_DATABASE/DB_USERNAME/DB_PASSWORD
+```
+
+Laravel reads `DATABASE_URL` for Postgres when `DB_CONNECTION=pgsql`. Leave the ERP block
+off for a design preview (`ERP_ENABLED=false`): a preview without an ERP sells nothing, and
+checkout would refuse every order for lack of an ERP customer.
+
+**Not verified here:** the Postgres path was made portable and reviewed, but this machine
+has only the Postgres client tools, no server, so the suite could not be run against
+Postgres. Run `php artisan test` once on the deployed service before showing it around.
+
 ## 1. What the box needs
 
 | | |

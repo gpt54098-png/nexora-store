@@ -409,6 +409,7 @@ final class CheckoutService
                 'address' => $order->address,
             ],
             'payment_method' => $order->payment_method,
+            'shipping' => (float) $order->shipping_fee,
             'total' => (float) $order->total,
             'items' => $order->items->map(fn ($item) => [
                 'product_id' => $item->product_id,

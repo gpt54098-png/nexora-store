@@ -17,13 +17,30 @@ return new class extends Migration
 
     public function up(): void
     {
-        DB::statement("ALTER TABLE orders MODIFY sync_state ENUM('".implode("','", self::STATES)."') NOT NULL DEFAULT 'local'");
+        $this->setStates(self::STATES);
     }
 
     public function down(): void
     {
         $states = array_values(array_diff(self::STATES, ['needs_review']));
         DB::statement("UPDATE orders SET sync_state = 'failed_needs_review' WHERE sync_state = 'needs_review'");
-        DB::statement("ALTER TABLE orders MODIFY sync_state ENUM('".implode("','", $states)."') NOT NULL DEFAULT 'local'");
+        $this->setStates($states);
+    }
+
+    /** @param string[] $states */
+    private function setStates(array $states): void
+    {
+        $driver = DB::getDriverName();
+
+        if ($driver === 'mysql') {
+            DB::statement("ALTER TABLE orders MODIFY sync_state ENUM('".implode("','", $states)."') NOT NULL DEFAULT 'local'");
+
+            return;
+        }
+
+        if ($driver === 'pgsql') {
+            DB::statement('ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_sync_state_check');
+            DB::statement("ALTER TABLE orders ADD CONSTRAINT orders_sync_state_check CHECK (sync_state IN ('".implode("','", $states)."'))");
+        }
     }
 };
