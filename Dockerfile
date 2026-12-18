@@ -30,7 +30,7 @@ FROM php:8.4-cli
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq-dev \
-    && docker-php-ext-install pdo_pgsql bcmath \
+    && docker-php-ext-install pdo_pgsql pdo_sqlite bcmath \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /var/www/html
@@ -43,12 +43,17 @@ RUN chmod +x /usr/local/bin/start.sh \
     && mkdir -p storage/framework/{cache,sessions,views} storage/logs bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 
-# Render sets PORT; the app has no other opinion about it.
+# The host sets PORT; the app has no other opinion about it.
+#
+# Two workers by default: the smallest free container (0.25 vCPU / 256 MB) runs
+# out of memory with eight. Raise PHP_CLI_SERVER_WORKERS in the host's env if the
+# instance is bigger. pdo_sqlite is in the image so the same image can run the
+# demo instance on a local SQLite file when the host cannot reach Postgres.
 ENV PORT=8080 \
     APP_ENV=production \
     APP_DEBUG=false \
     LOG_CHANNEL=stderr \
-    PHP_CLI_SERVER_WORKERS=8
+    PHP_CLI_SERVER_WORKERS=2
 
 EXPOSE 8080
 
