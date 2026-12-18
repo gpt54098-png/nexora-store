@@ -115,7 +115,7 @@ export default function App() {
             بيانات تجريبية للعرض فقط — مش بيانات عميل حقيقي. الأرقام والأسعار هنا أمثلة.
           </div>
         )}
-        {view === 'dashboard' && <Dashboard onGoStock={() => setView('stock')} />}
+        {view === 'dashboard' && <Dashboard onGoStock={() => setView('stock')} onGoOrders={() => setView('orders')} />}
         {view === 'stock' && <Stock />}
         {view === 'products' && <Products />}
         {view === 'orders' && <Orders />}

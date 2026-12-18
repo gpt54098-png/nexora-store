@@ -123,6 +123,24 @@ export const api = {
     request<{
       stock: { products: number; out_of_stock: number; low: number };
       orders: { today: number; new: number; revenue_today: number };
+      recent_orders: {
+        id: number;
+        number: string;
+        customer_name: string;
+        status: string;
+        channel: string;
+        total: number;
+        created_at: string | null;
+      }[];
+      low_stock: {
+        id: number;
+        name: string;
+        sku: string | null;
+        base_unit: 'gram' | 'piece';
+        quantity: number;
+        threshold: number;
+        out: boolean;
+      }[];
       products: number;
     }>('/dashboard'),
 
