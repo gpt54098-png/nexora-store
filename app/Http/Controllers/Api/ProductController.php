@@ -48,6 +48,52 @@ class ProductController extends Controller
         return response()->json(['product' => $product]);
     }
 
+    /**
+     * Product photo: square crop, resized to 800px, saved as JPEG.
+     * The file lives on the server; only the path goes in the database.
+     */
+    public function uploadImage(Request $request, Product $product)
+    {
+        $request->validate([
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+        ]);
+
+        $source = @imagecreatefromstring(file_get_contents($request->file('image')->getRealPath()));
+
+        if (! $source) {
+            throw new \App\Exceptions\BusinessException('الصورة مش مقروءة. جرّب JPG أو PNG.');
+        }
+
+        $width = imagesx($source);
+        $height = imagesy($source);
+        $side = min($width, $height);
+        $crop = imagecrop($source, [
+            'x' => (int) (($width - $side) / 2),
+            'y' => (int) (($height - $side) / 2),
+            'width' => $side,
+            'height' => $side,
+        ]) ?: $source;
+
+        $square = imagescale($crop, 800, 800);
+
+        $directory = storage_path('app/public/products');
+        if (! is_dir($directory)) {
+            mkdir($directory, 0775, true);
+        }
+
+        $filename = 'product-'.$product->id.'-'.now()->timestamp.'.jpg';
+        imagejpeg($square, $directory.'/'.$filename, 82);
+
+        // Remove the previous photo so old files don't pile up.
+        if ($product->image_path && str_starts_with($product->image_path, '/storage/products/')) {
+            @unlink($directory.'/'.basename($product->image_path));
+        }
+
+        $product->update(['image_path' => '/storage/products/'.$filename]);
+
+        return response()->json(['product' => $product->fresh('stock')]);
+    }
+
     public function categories()
     {
         return response()->json(['categories' => Category::query()->orderBy('sort_order')->get()]);

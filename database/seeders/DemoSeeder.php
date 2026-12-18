@@ -27,11 +27,15 @@ class DemoSeeder extends Seeder
         Setting::put('company_name', 'شركة تجريبية للعرض');
         Setting::put('whatsapp_owner_number', '01000000000');
 
+        // No password is stored in the repo: it comes from DEMO_PASSWORD or is
+        // generated and printed once when the seeder runs.
+        $demoPassword = env('DEMO_PASSWORD') ?: \Illuminate\Support\Str::password(14);
+
         User::updateOrCreate(
             ['email' => 'demo@nexora.store'],
             [
                 'name' => 'مستخدم تجريبي',
-                'password' => Hash::make(env('DEMO_PASSWORD', 'demo-password-1234')),
+                'password' => Hash::make($demoPassword),
                 'role' => 'owner',
                 'phone' => '01000000000',
             ],
@@ -68,6 +72,8 @@ class DemoSeeder extends Seeder
                 $stock->setAbsolute($product, (float) $opening, 'opening', null, 'بيانات تجريبية');
             }
         }
+
+        $this->command?->warn('حساب العرض التجريبي: demo@nexora.store — كلمة السر: '.$demoPassword);
 
         $trader = Trader::firstOrCreate(
             ['name' => 'تاجر تجريبي'],

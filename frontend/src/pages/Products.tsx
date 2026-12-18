@@ -151,6 +151,7 @@ export default function Products() {
           <table>
             <thead>
               <tr>
+                <th>الصورة</th>
                 <th>الصنف</th>
                 <th>البيع</th>
                 <th>قطاعي</th>
@@ -160,10 +161,34 @@ export default function Products() {
             </thead>
             <tbody>
               {products.length === 0 && (
-                <tr><td colSpan={5} style={{ textAlign: 'center', padding: 30, color: 'var(--muted)' }}>مفيش أصناف لسه.</td></tr>
+                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 30, color: 'var(--muted)' }}>مفيش أصناف لسه.</td></tr>
               )}
               {products.map((product) => (
                 <tr key={product.id}>
+                  <td>
+                    <label className="thumb-upload" title="ارفع صورة الصنف">
+                      {product.image_path ? (
+                        <img src={product.image_path} alt={product.name} />
+                      ) : (
+                        <span className="thumb-empty">صورة</span>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={async (event) => {
+                          const file = event.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            await api.uploadImage(product.id, file);
+                            setSaved(`تم تحديث صورة «${product.name}» (مربعة ٨٠٠×٨٠٠).`);
+                            await load();
+                          } catch (problem) {
+                            setError(problem instanceof Error ? problem.message : 'مش قادر أرفع الصورة.');
+                          }
+                        }}
+                      />
+                    </label>
+                  </td>
                   <td style={{ fontWeight: 600 }}>{product.name}</td>
                   <td className="muted">{product.sale_mode === 'weight' ? 'بالوزن' : 'بالقطعة'}</td>
                   <td className="muted">{money(product.retail_price)}</td>

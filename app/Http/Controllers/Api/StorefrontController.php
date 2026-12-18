@@ -37,7 +37,7 @@ class StorefrontController extends Controller
             ->when($request->filled('category_id'), fn ($query) => $query->where('category_id', $request->integer('category_id')))
             ->when($request->filled('q'), function ($query) use ($request) {
                 $term = '%'.$request->string('q').'%';
-                $query->where('name', 'like', $term);
+                $query->where(fn ($inner) => $inner->where('name', 'like', $term)->orWhere('sku', 'like', $term));
             })
             ->orderBy('sort_order')
             ->orderBy('name')

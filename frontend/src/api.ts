@@ -113,6 +113,12 @@ export const api = {
 
   categories: () => request<{ categories: { id: number; name: string }[] }>('/categories'),
 
+  uploadImage: (productId: number, file: File) => {
+    const body = new FormData();
+    body.append('image', file);
+    return request<{ product: any }>(`/products/${productId}/image`, { method: 'POST', body });
+  },
+
   createProduct: (payload: Record<string, unknown>) =>
     request<{ product: any }>('/products', { method: 'POST', body: JSON.stringify(payload) }),
 

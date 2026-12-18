@@ -27,10 +27,21 @@ function readCart(): CartLine[] {
   }
 }
 
+function PhotoIcon() {
+  return (
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="3" stroke="#b6c2d1" strokeWidth="1.5" />
+      <circle cx="8.5" cy="9.5" r="1.6" fill="#c9d3e0" />
+      <path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5" stroke="#c9d3e0" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export default function Storefront() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [query, setQuery] = useState('');
   const [openProduct, setOpenProduct] = useState<Product | null>(null);
   const [chosenUnit, setChosenUnit] = useState('quarter');
   const [chosenQty, setChosenQty] = useState('1');
@@ -46,9 +57,17 @@ export default function Storefront() {
   }, []);
 
   useEffect(() => {
-    const query = categoryId ? `?category_id=${categoryId}` : '';
-    fetch(`/api/store/products${query}`).then((r) => r.json()).then((d) => setProducts(d.data ?? []));
-  }, [categoryId]);
+    const params = new URLSearchParams();
+    if (categoryId) params.set('category_id', String(categoryId));
+    if (query.trim()) params.set('q', query.trim());
+
+    // Typing searches as you go, without reloading the page.
+    const timer = setTimeout(() => {
+      fetch(`/api/store/products?${params}`).then((r) => r.json()).then((d) => setProducts(d.data ?? []));
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [categoryId, query]);
 
   useEffect(() => {
     localStorage.setItem(CART_KEY, JSON.stringify(cart));
@@ -135,6 +154,15 @@ export default function Storefront() {
         </div>
       )}
 
+      <div className="store-search">
+        <input
+          type="search"
+          placeholder="ابحث باسم الصنف أو الكود…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+
       <div className="cat-strip">
         <button className={`cat-chip ${categoryId === null ? 'active' : ''}`} onClick={() => setCategoryId(null)}>
           كل الأقسام
@@ -153,18 +181,18 @@ export default function Storefront() {
       <div className="product-grid">
         {products.map((product) => (
           <button key={product.id} className="product-card" onClick={() => void open(product)}>
-            <div className="product-photo">{product.image_path ? <img src={product.image_path} alt={product.name} /> : product.name.slice(0, 1)}</div>
+            <div className="product-photo">
+              {product.image_path ? <img src={product.image_path} alt={product.name} /> : <PhotoIcon />}
+            </div>
             <div className="product-name">{product.name}</div>
             <div className="product-price">
-              {product.sale_mode === 'weight' ? (
-                <>
-                  {money(product.retail_price)} <span className="muted" style={{ fontSize: 12 }}>/ كيلو</span>
-                </>
-              ) : (
-                money(product.retail_price)
-              )}
+              {product.sale_mode === 'weight'
+                ? `الكيلو ${money(product.retail_price)}`
+                : money(product.retail_price)}
             </div>
-            {product.is_out ? <span className="chip chip-out">خلص</span> : <span className="chip chip-ok">متاح</span>}
+            <div className="product-foot">
+              {product.is_out ? <span className="chip chip-out">خلص</span> : <span className="chip chip-ok">متاح</span>}
+            </div>
           </button>
         ))}
         {products.length === 0 && <div className="spinner">مفيش أصناف في القسم ده.</div>}
@@ -173,7 +201,9 @@ export default function Storefront() {
       {openProduct && (
         <div className="sheet-backdrop" onClick={() => setOpenProduct(null)}>
           <div className="sheet" onClick={(event) => event.stopPropagation()}>
-            <div className="product-photo big">{openProduct.name.slice(0, 1)}</div>
+            <div className="product-photo big">
+              {openProduct.image_path ? <img src={openProduct.image_path} alt={openProduct.name} /> : <PhotoIcon />}
+            </div>
             <h3 style={{ margin: '12px 0 4px' }}>{openProduct.name}</h3>
             <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
               {openProduct.is_out ? 'خلص حاليًا' : `المتاح: ${trim(openProduct.available)} ${openProduct.base_unit === 'gram' ? 'جرام' : 'قطعة'}`}
