@@ -34,6 +34,11 @@ class NullErpClient implements ErpClient
     }
 
 
+    public function invoice(string $erpOrderId): array
+    {
+        throw new ErpUnavailableException('مفيش ERP مربوط.');
+    }
+
     public function trader(string $erpCustomerId): array
     {
         throw new ErpUnavailableException('مفيش ERP مربوط.');

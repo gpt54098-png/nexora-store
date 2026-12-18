@@ -34,6 +34,17 @@ interface ErpClient
     public function cancelOrder(string $externalId, ?string $reason = null): array;
 
     /**
+     * The sales invoice for an ERP order, once the ERP has issued one.
+     *
+     * The ERP answers with the order document while the order is not invoiced yet, and
+     * its `no` field then falls back to the order number (`SO-…`). Only `invoiceNo` may
+     * ever become an invoice number: it is null until the invoice exists.
+     *
+     * @return array{invoice_number:?string,vat_rate:?float,vat_amount:?float,total:?float,status:?string}
+     */
+    public function invoice(string $erpOrderId): array;
+
+    /**
      * Create the ERP customer for a store buyer (auto-provision at first checkout).
      *
      * Idempotent by $idempotencyKey; when the ERP already has a customer for that

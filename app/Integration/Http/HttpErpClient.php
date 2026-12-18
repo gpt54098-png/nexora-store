@@ -42,6 +42,8 @@ class HttpErpClient implements ErpClient
         // Verified against the ERP: POST /customers exists. Kept configurable so a path
         // change needs no code change. (The ERP has no customer search at all.)
         private readonly string $customerCreatePath = '/customers',
+        // Verified against the ERP: GET /sales-invoices/{orderId}.
+        private readonly string $invoicePath = '/sales-invoices/{orderId}',
     ) {}
 
     public static function fromConfig(): self
@@ -55,6 +57,7 @@ class HttpErpClient implements ErpClient
             (string) config('services.erp.order_mode', 'draft_confirm'),
             config('services.erp.warehouse_id'),
             (string) config('services.erp.customer_create_path', '/customers'),
+            (string) config('services.erp.invoice_path', '/sales-invoices/{orderId}'),
         );
     }
 
@@ -224,6 +227,36 @@ class HttpErpClient implements ErpClient
         }
 
         return ['erp_customer_id' => $id, 'name' => (string) ($body['name'] ?? ($payload['name'] ?? ''))];
+    }
+
+    /**
+     * The sales invoice for an ERP order.
+     *
+     * Verified against the ERP: while the order is not invoiced the answer is the order
+     * document and `no` carries the ORDER number (`SO-…`). `invoiceNo` is the only field
+     * that may become an invoice number — it is null until the invoice exists, so there
+     * is no prefix heuristic here and there must never be one.
+     */
+    public function invoice(string $erpOrderId): array
+    {
+        $body = $this->send(
+            'GET',
+            str_replace('{orderId}', rawurlencode($erpOrderId), $this->invoicePath),
+            [],
+            null,
+            $this->timeout,
+            false,
+        );
+
+        $number = $body['invoiceNo'] ?? null;
+
+        return [
+            'invoice_number' => is_string($number) && $number !== '' ? $number : null,
+            'vat_rate' => isset($body['vatRate']) ? (float) $body['vatRate'] : null,
+            'vat_amount' => isset($body['vatAmount']) ? (float) $body['vatAmount'] : null,
+            'total' => isset($body['total']) ? (float) $body['total'] : null,
+            'status' => isset($body['status']) ? (string) $body['status'] : null,
+        ];
     }
 
     public function trader(string $erpCustomerId): array

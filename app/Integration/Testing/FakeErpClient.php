@@ -122,6 +122,31 @@ class FakeErpClient implements ErpClient
     }
 
 
+    /** Set to make the invoice endpoint answer 403 forbidden (missing scope). */
+    public bool $invoiceForbidden = false;
+
+    /** @var array<string,string> erp_order_id => invoice number */
+    public array $invoices = [];
+
+    public function invoice(string $erpOrderId): array
+    {
+        $this->guard();
+
+        if ($this->invoiceForbidden) {
+            throw new ErpRejectedException('forbidden', 'Forbidden');
+        }
+
+        $number = $this->invoices[$erpOrderId] ?? null;
+
+        return [
+            'invoice_number' => $number,
+            'vat_rate' => $number ? 14.0 : 0.0,
+            'vat_amount' => $number ? 110.53 : 0.0,
+            'total' => 900.0,
+            'status' => $number ? 'Invoiced' : 'Confirmed',
+        ];
+    }
+
     public function trader(string $erpCustomerId): array
     {
         $this->guard();

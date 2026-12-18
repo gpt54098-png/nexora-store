@@ -61,6 +61,11 @@ class CheckoutPayloadTest extends TestCase
             }
 
 
+            public function invoice(string $erpOrderId): array
+            {
+                return ['invoice_number' => null, 'vat_rate' => null, 'vat_amount' => null, 'total' => null, 'status' => null];
+            }
+
             public function trader(string $erpCustomerId): array
             {
                 return ['erp_customer_id' => $erpCustomerId, 'name' => '', 'credit_limit' => 0.0, 'balance' => 0.0];

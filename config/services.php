@@ -34,6 +34,7 @@ return [
         'customer_provisioning' => env('ERP_CUSTOMER_PROVISIONING', false),
         'customer_create_path' => env('ERP_CUSTOMER_CREATE_PATH', '/customers'),
         'customer_by_phone_path' => env('ERP_CUSTOMER_BY_PHONE_PATH', '/customers/by-phone/{phone}'),
+        'invoice_path' => env('ERP_INVOICE_PATH', '/sales-invoices/{orderId}'),
     ],
 
     'postmark' => [

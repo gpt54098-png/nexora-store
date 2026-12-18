@@ -42,6 +42,11 @@ final class LostReplyErpClient implements ErpClient
     }
 
 
+    public function invoice(string $erpOrderId): array
+    {
+        return $this->inner->invoice($erpOrderId);
+    }
+
     public function trader(string $erpCustomerId): array
     {
         return $this->inner->trader($erpCustomerId);
