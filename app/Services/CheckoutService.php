@@ -232,7 +232,10 @@ final class CheckoutService
                 'order' => $order->fresh('items'),
                 'state' => 'confirmed',
                 'http' => 201,
-                'message' => 'اتأكد أوردرك رقم '.$order->number.'، والفاتورة رقم '.($result['invoice']['number'] ?? '—').'.',
+                // An order confirmation is not an invoice. The store confirms the order;
+                // the ERP issues the invoice later in its own lifecycle (ADR-002), so this
+                // message never names an invoice number — not even as an empty placeholder.
+                'message' => 'اتأكد أوردرك رقم '.$order->number.'.',
             ];
         } catch (ErpRejectedException $rejection) {
             $this->log('to_erp', 'POST /v1/orders', $order->external_id, 422, false, $payload, $rejection->getMessage());

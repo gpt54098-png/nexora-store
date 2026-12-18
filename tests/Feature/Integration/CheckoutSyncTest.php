@@ -178,6 +178,23 @@ class CheckoutSyncTest extends TestCase
         $this->assertSame(10.0, app(StockService::class)->available($product->id));
     }
 
+    public function test_the_confirmation_message_never_mentions_an_invoice(): void
+    {
+        // الستور مابيعملش فاتورة وقت الشراء: بيأكد الأوردر بس، والفاتورة بتصدر من الـERP
+        // بعد التسليم. رسالة التأكيد ماتذكرش رقم فاتورة — ولا حتى «—» فاضية.
+        $this->erp->issueInvoice = false;
+
+        $product = $this->product(10);
+        $response = $this->order($product);
+
+        $response->assertStatus(201);
+        $message = (string) $response->json('message');
+
+        $this->assertStringContainsString('اتأكد أوردرك', $message);
+        $this->assertStringNotContainsString('فاتورة', $message);
+        $this->assertStringNotContainsString('—', $message);
+    }
+
     public function test_erp_down_leaves_the_order_pending_and_deducts_no_stock(): void
     {
         $product = $this->product(10);
