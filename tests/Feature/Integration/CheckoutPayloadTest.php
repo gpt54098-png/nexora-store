@@ -55,6 +55,16 @@ class CheckoutPayloadTest extends TestCase
                 return [];
             }
 
+            public function createCustomer(array $payload, string $idempotencyKey): array
+            {
+                return ['erp_customer_id' => 'CUST-1', 'name' => (string) ($payload['name'] ?? '')];
+            }
+
+            public function findCustomerByPhone(string $phone): ?array
+            {
+                return null;
+            }
+
             public function trader(string $erpCustomerId): array
             {
                 return ['erp_customer_id' => $erpCustomerId, 'name' => '', 'credit_limit' => 0.0, 'balance' => 0.0];

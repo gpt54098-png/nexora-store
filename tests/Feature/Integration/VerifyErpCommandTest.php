@@ -26,10 +26,34 @@ class VerifyErpCommandTest extends TestCase
     {
         parent::setUp();
 
-        $this->erp = (object) ['qty' => 10.0, 'orders' => [], 'seq' => 0];
+        $this->erp = (object) ['qty' => 10.0, 'orders' => [], 'seq' => 0, 'customers' => []];
 
         Http::fake(function (Request $request) {
             $url = $request->url();
+
+            if ($request->method() === 'GET' && str_contains($url, '/customers/by-phone/')) {
+                $phone = rawurldecode(substr($url, strrpos($url, '/') + 1));
+                $customer = $this->erp->customers[$phone] ?? null;
+
+                return $customer
+                    ? Http::response(['id' => $customer['id'], 'name' => $customer['name']], 200)
+                    : Http::response(['error' => 'Customer not found', 'code' => 'not_found'], 404);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($url, '/customers')) {
+                $body = $request->data();
+                $phone = (string) ($body['phone'] ?? '');
+
+                if (isset($this->erp->customers[$phone])) {
+                    return Http::response(['error' => 'Customer with this phone already exists', 'code' => 'conflict'], 409);
+                }
+
+                $this->erp->seq++;
+                $customer = ['id' => 'CUST-'.$this->erp->seq, 'name' => (string) ($body['name'] ?? '')];
+                $this->erp->customers[$phone] = $customer;
+
+                return Http::response(['id' => $customer['id'], 'name' => $customer['name']], 201);
+            }
 
             if ($request->method() === 'GET' && str_contains($url, '/stock')) {
                 return Http::response([[
@@ -158,6 +182,36 @@ class VerifyErpCommandTest extends TestCase
         ])->assertExitCode(0);
 
         $this->assertDatabaseHas('products', ['erp_product_id' => 'G-1']);
+        $this->assertSame(6.0, $this->erp->qty);
+    }
+
+    public function test_the_gate_passes_for_a_guest_buyer_with_only_a_phone(): void
+    {
+        // الحالة الحقيقية: زائر عنده رقم موبايل بس. الستور لازم يعمل عميل الـERP بنفسه،
+        // مرة واحدة، ويكمّل الأوردر — من غير أي تدخّل يدوي.
+        config()->set('services.erp.enabled', true);
+
+        $product = Product::create([
+            'name' => 'شيكولاتة تحقق',
+            'sale_mode' => 'piece',
+            'retail_price' => 100,
+            'erp_product_id' => 'G-1',
+        ]);
+        app(StockService::class)->setAbsolute($product, 10, 'opening');
+
+        $this->artisan('nexora:verify-erp', [
+            '--base-url' => 'https://erp.test',
+            '--api-key' => 'test-key',
+            '--product' => 'G-1',
+            '--warehouse' => 'W1',
+            '--guest-phone' => '01099998888',
+            '--qty' => '2',
+        ])
+            ->expectsOutputToContain('١) تأكيد ناجح من الأول للآخر')
+            ->expectsOutputToContain('النتيجة: التلاتة نجحوا')
+            ->assertExitCode(0);
+
+        $this->assertCount(1, $this->erp->customers, 'عميل ERP واحد للزائر، مش واحد لكل محاولة');
         $this->assertSame(6.0, $this->erp->qty);
     }
 

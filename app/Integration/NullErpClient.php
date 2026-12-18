@@ -28,6 +28,16 @@ class NullErpClient implements ErpClient
         throw new ErpUnavailableException('مفيش ERP مربوط.');
     }
 
+    public function createCustomer(array $payload, string $idempotencyKey): array
+    {
+        throw new ErpUnavailableException('مفيش ERP مربوط.');
+    }
+
+    public function findCustomerByPhone(string $phone): ?array
+    {
+        throw new ErpUnavailableException('مفيش ERP مربوط.');
+    }
+
     public function trader(string $erpCustomerId): array
     {
         throw new ErpUnavailableException('مفيش ERP مربوط.');

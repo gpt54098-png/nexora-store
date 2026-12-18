@@ -29,6 +29,12 @@ class FakeErpClient implements ErpClient
 
     public int $calls = 0;
 
+    /** @var array<string,array{erp_customer_id:string,name:string,phone:string}> phone => customer */
+    public array $customers = [];
+
+    /** Make customer creation fail as the ERP would when the phone already exists. */
+    public bool $rejectDuplicateCustomer = true;
+
     public function reserve(string $externalId, array $items, int $ttlSeconds = 900): array
     {
         $this->guard();
@@ -92,6 +98,38 @@ class FakeErpClient implements ErpClient
         $this->guard();
 
         return $this->stockRows;
+    }
+
+    public function createCustomer(array $payload, string $idempotencyKey): array
+    {
+        $this->guard();
+
+        $phone = (string) ($payload['phone'] ?? '');
+
+        if ($this->rejectDuplicateCustomer && isset($this->customers[$phone])) {
+            throw new ErpRejectedException('conflict', 'Customer with this phone already exists.');
+        }
+
+        $customer = [
+            'erp_customer_id' => 'CUST-'.str_pad((string) (count($this->customers) + 1), 4, '0', STR_PAD_LEFT),
+            'name' => (string) ($payload['name'] ?? ''),
+            'phone' => $phone,
+        ];
+
+        $this->customers[$phone] = $customer;
+
+        return ['erp_customer_id' => $customer['erp_customer_id'], 'name' => $customer['name']];
+    }
+
+    public function findCustomerByPhone(string $phone): ?array
+    {
+        $this->guard();
+
+        $customer = $this->customers[$phone] ?? null;
+
+        return $customer
+            ? ['erp_customer_id' => $customer['erp_customer_id'], 'name' => $customer['name']]
+            : null;
     }
 
     public function trader(string $erpCustomerId): array

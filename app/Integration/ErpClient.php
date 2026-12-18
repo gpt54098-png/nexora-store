@@ -33,6 +33,23 @@ interface ErpClient
 
     public function cancelOrder(string $externalId, ?string $reason = null): array;
 
+    /**
+     * Create the ERP customer for a store buyer (auto-provision at first checkout).
+     *
+     * Idempotent by $idempotencyKey; when the ERP already has a customer for that
+     * phone it must answer with a conflict and the caller adopts the existing one.
+     *
+     * @param  array{name:string,phone:string}  $payload
+     * @return array{erp_customer_id:string,name:string}
+     *
+     * @throws ErpUnavailableException when the ERP cannot be reached
+     * @throws ErpRejectedException when the ERP refuses
+     */
+    public function createCustomer(array $payload, string $idempotencyKey): array;
+
+    /** The ERP customer that owns this phone number, or null when the ERP has none. */
+    public function findCustomerByPhone(string $phone): ?array;
+
     /** @return array{erp_customer_id:string,name:string,credit_limit:float,balance:float} */
     public function trader(string $erpCustomerId): array;
 

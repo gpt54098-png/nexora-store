@@ -83,6 +83,63 @@ class CheckoutSyncTest extends TestCase
         $this->assertSame('failed_needs_review', $order->fresh()->sync_state);
     }
 
+    public function test_a_guest_gets_one_erp_customer_and_the_order_goes_through(): void
+    {
+        config()->set('services.erp.customer_provisioning', true);
+        auth()->forgetGuards();
+
+        $product = $this->product(10);
+
+        $this->postJson('/api/store/orders', [
+            'customer_name' => 'زائر أول مرة',
+            'phone' => '01111111111',
+            'items' => [['product_id' => $product->id, 'unit' => 'piece', 'quantity' => 2]],
+        ])->assertStatus(201);
+
+        $trader = Trader::query()->where('phone', '01111111111')->firstOrFail();
+        $this->assertSame('CUST-0001', $trader->erp_customer_id);
+        $this->assertSame(1, count($this->erp->customers), 'عميل واحد بس في الـERP');
+        $this->assertSame('confirmed', Order::firstOrFail()->sync_state);
+    }
+
+    public function test_a_second_order_from_the_same_phone_reuses_the_same_erp_customer(): void
+    {
+        config()->set('services.erp.customer_provisioning', true);
+        auth()->forgetGuards();
+
+        $product = $this->product(10);
+        $body = [
+            'customer_name' => 'زائر مكرر',
+            'phone' => '01222222222',
+            'items' => [['product_id' => $product->id, 'unit' => 'piece', 'quantity' => 1]],
+        ];
+
+        $this->postJson('/api/store/orders', $body)->assertStatus(201);
+        $this->postJson('/api/store/orders', $body)->assertStatus(201);
+
+        $this->assertSame(1, count($this->erp->customers), 'الإعادة مابتكررش عميل');
+        $this->assertSame(1, Trader::query()->where('phone', '01222222222')->count());
+        $this->assertSame(2, Order::query()->where('sync_state', 'confirmed')->count());
+    }
+
+    public function test_when_customer_creation_fails_no_order_is_placed(): void
+    {
+        config()->set('services.erp.customer_provisioning', true);
+        auth()->forgetGuards();
+        $this->erp->failWith = 'down';
+
+        $product = $this->product(10);
+
+        $this->postJson('/api/store/orders', [
+            'customer_name' => 'زائر',
+            'phone' => '01333333333',
+            'items' => [['product_id' => $product->id, 'unit' => 'piece', 'quantity' => 2]],
+        ])->assertStatus(422);
+
+        $this->assertSame(0, Order::query()->count(), 'مفيش أوردر اتعمل');
+        $this->assertSame(10.0, app(StockService::class)->available($product->id));
+    }
+
     public function test_a_guest_with_no_erp_customer_is_refused_before_anything_is_created(): void
     {
         // من غير عميل مربوط بالـERP مفيش أوردر يتعرض أصلاً — أحسن من أوردر يترفض بعد الدفع.

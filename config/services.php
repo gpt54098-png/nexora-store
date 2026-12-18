@@ -29,6 +29,11 @@ return [
         'order_mode' => env('ERP_ORDER_MODE', 'draft_confirm'),
         // The warehouse every sales order ships from — the ERP has no default.
         'warehouse_id' => env('ERP_WAREHOUSE_ID'),
+        // Auto-provision a guest buyer as an ERP customer at first checkout. Off until
+        // the ERP confirms it has a customer-create endpoint (and its shape).
+        'customer_provisioning' => env('ERP_CUSTOMER_PROVISIONING', false),
+        'customer_create_path' => env('ERP_CUSTOMER_CREATE_PATH', '/customers'),
+        'customer_by_phone_path' => env('ERP_CUSTOMER_BY_PHONE_PATH', '/customers/by-phone/{phone}'),
     ],
 
     'postmark' => [

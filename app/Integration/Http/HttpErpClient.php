@@ -39,6 +39,12 @@ class HttpErpClient implements ErpClient
         private readonly string $orderMode = 'draft_confirm',
         // Every order must name the warehouse it ships from; the ERP has no default.
         private readonly ?string $warehouseId = null,
+        // Customer auto-provisioning paths. UNVERIFIED: the ERP has not confirmed that
+        // a customer-create endpoint exists or what it is called, so these are config
+        // values (ERP_CUSTOMER_CREATE_PATH / ERP_CUSTOMER_BY_PHONE_PATH) rather than
+        // hard-coded guesses, and provisioning stays off until it answers.
+        private readonly string $customerCreatePath = '/customers',
+        private readonly string $customerByPhonePath = '/customers/by-phone/{phone}',
     ) {}
 
     public static function fromConfig(): self
@@ -51,6 +57,8 @@ class HttpErpClient implements ErpClient
             (string) config('services.erp.reservation_mode', 'at_confirm'),
             (string) config('services.erp.order_mode', 'draft_confirm'),
             config('services.erp.warehouse_id'),
+            (string) config('services.erp.customer_create_path', '/customers'),
+            (string) config('services.erp.customer_by_phone_path', '/customers/by-phone/{phone}'),
         );
     }
 
@@ -175,6 +183,66 @@ class HttpErpClient implements ErpClient
         ], $externalId.':cancel');
 
         return ['status' => $response['status'] ?? 'Cancelled'];
+    }
+
+    /**
+     * Create the ERP customer for a store buyer.
+     *
+     * The phone is the natural key: if the ERP already owns it, it answers 409 conflict
+     * and we adopt that customer instead of failing — the same rule as orders, so a
+     * retry can never create a second customer for the same buyer.
+     *
+     * @param  array{name:string,phone:string}  $payload
+     * @return array{erp_customer_id:string,name:string}
+     */
+    public function createCustomer(array $payload, string $idempotencyKey): array
+    {
+        $phone = (string) ($payload['phone'] ?? '');
+
+        try {
+            $body = $this->send('POST', $this->customerCreatePath, [
+                'name' => $payload['name'] ?? null,
+                'phone' => $phone,
+            ], $idempotencyKey);
+
+            $id = (string) ($body['id'] ?? $body['customerId'] ?? '');
+
+            if ($id === '') {
+                throw new ErpRejectedException('validation', 'الـERP رجّع عميل من غير id.');
+            }
+
+            return ['erp_customer_id' => $id, 'name' => (string) ($body['name'] ?? ($payload['name'] ?? ''))];
+        } catch (ErpRejectedException $e) {
+            if ($e->reason !== 'conflict') {
+                throw $e;
+            }
+
+            $existing = $this->findCustomerByPhone($phone);
+
+            if (! $existing) {
+                throw $e;
+            }
+
+            return $existing;
+        }
+    }
+
+    public function findCustomerByPhone(string $phone): ?array
+    {
+        $body = $this->send(
+            'GET',
+            str_replace('{phone}', rawurlencode($phone), $this->customerByPhonePath),
+            [],
+            null,
+            $this->timeout,
+            false,
+        );
+
+        if (! is_array($body) || empty($body['id'])) {
+            return null;
+        }
+
+        return ['erp_customer_id' => (string) $body['id'], 'name' => (string) ($body['name'] ?? '')];
     }
 
     public function trader(string $erpCustomerId): array

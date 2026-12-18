@@ -60,7 +60,19 @@ php artisan nexora:verify-erp \
   --qty=2
 ```
 
-- `--customer` is **required**: the ERP keys the order on its own customer id and has no
+Or run it the way a real customer arrives — as a guest with only a phone number, letting
+the store provision the ERP customer itself:
+
+```bash
+php artisan nexora:verify-erp \
+  --base-url=http://127.0.0.1:<erp port> --api-key=<key> \
+  --product=<ERP product id> --warehouse=<warehouse id> \
+  --guest-phone=01000000000 --create-product --qty=2
+```
+
+- `--guest-phone` turns on customer provisioning for the run (`ERP_CUSTOMER_PROVISIONING`),
+  so the buyer is created in the ERP on first order and reused on the second.
+- `--customer` is required unless `--guest-phone` is given: the ERP keys the order on its own customer id and has no
   walk-in customer. The flag binds (or creates) a store trader with that `erp_customer_id`.
 - `--warehouse` is **required**: the ERP rejects any order without `warehouseId`
   (`400 validation`). It can also come from `ERP_WAREHOUSE_ID` in `.env`.
@@ -87,6 +99,20 @@ or the `--json` output.
 | `GET /stock` | `[{"productId","warehouseId","qty","reserved","version"}]` — `available` is computed as `qty − reserved` |
 
 Authentication is `X-Api-Key: <api key>`.
+
+## 4a. Customer provisioning (unverified endpoints)
+
+The ERP has no walk-in customer, so a guest buyer must become an ERP customer at first
+checkout. The store creates it once, keyed on the phone number, and adopts the existing
+customer when the ERP answers `409 conflict`. Two things are **assumed and unverified**:
+
+- `ERP_CUSTOMER_CREATE_PATH` (default `POST /customers`) — body `{"name","phone"}`, answer
+  `{"id","name"}`
+- `ERP_CUSTOMER_BY_PHONE_PATH` (default `GET /customers/by-phone/{phone}`) — 404 when absent
+
+They are config values, not hard-coded, so correcting them needs no code change.
+Provisioning is off by default (`ERP_CUSTOMER_PROVISIONING=false`): with it off, a guest
+order is refused before anything is created, never after payment.
 
 ## 4b. What the store does with each answer
 

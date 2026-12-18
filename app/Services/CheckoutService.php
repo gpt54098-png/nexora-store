@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\Trader;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -62,9 +63,10 @@ final class CheckoutService
         }
 
         // The ERP has no walk-in customer: an order without a bound customer id would be
-        // refused as "Customer not found" after the customer already paid. Refuse first.
+        // refused as "Customer not found" after the customer already paid. Either the
+        // buyer already has an ERP identity, or we provision one now — before the order.
         if (! $trader?->erp_customer_id) {
-            throw new BusinessException('الأوردر ده محتاج عميل مربوط بنظام الحسابات. سجّل دخولك أو كلّمنا نربط حسابك الأول.');
+            $trader = $this->bindErpCustomer($payload, $trader, $user);
         }
 
         foreach ($lines as $line) {
@@ -113,6 +115,67 @@ final class CheckoutService
         }, 3);
 
         return $this->push($order);
+    }
+
+    /**
+     * Give the buyer an ERP customer identity, once.
+     *
+     * The phone number is the natural key, so a retry cannot create a second customer:
+     * we look for a bound trader, then ask the ERP, and only then create — and a
+     * duplicate answer from the ERP is adopted rather than treated as a failure.
+     * Nothing is created when provisioning is off: the order is refused instead.
+     */
+    private function bindErpCustomer(array $payload, ?Trader $trader, ?User $user): Trader
+    {
+        $phone = (string) ($payload['phone'] ?? '');
+        $name = (string) ($payload['customer_name'] ?? '');
+
+        if (! config('services.erp.customer_provisioning')) {
+            throw new BusinessException('الأوردر ده محتاج عميل مربوط بنظام الحسابات. سجّل دخولك أو كلّمنا نربط حسابك الأول.');
+        }
+
+        if ($phone === '') {
+            throw new BusinessException('محتاج رقم موبايل عشان نربط حسابك بنظام الحسابات.');
+        }
+
+        $bound = Trader::query()->where('phone', $phone)->whereNotNull('erp_customer_id')->first();
+
+        if ($bound) {
+            return $bound;
+        }
+
+        try {
+            $existing = $this->erp->findCustomerByPhone($phone);
+            $customer = $existing ?? $this->erp->createCustomer(
+                ['name' => $name, 'phone' => $phone],
+                'customer:'.sha1($phone),
+            );
+        } catch (ErpUnavailableException|ErpRejectedException $e) {
+            Log::warning('ERP customer provisioning failed for '.$phone.': '.$e->getMessage());
+
+            // Loud, before anything is charged or created: no customer, no order.
+            throw new BusinessException('مش قادرين نجهّز حسابك في نظام الحسابات دلوقتي — جرّب تاني بعد شوية أو كلّمنا.');
+        }
+
+        $erpCustomerId = $customer['erp_customer_id'] ?? null;
+
+        if (! $erpCustomerId) {
+            throw new BusinessException('نظام الحسابات مارجّعش رقم عميل — الأوردر ماتمّش.');
+        }
+
+        $trader = $trader
+            ?? Trader::query()->where('phone', $phone)->first()
+            ?? new Trader(['name' => $name ?: 'عميل', 'phone' => $phone, 'is_active' => true]);
+
+        $trader->erp_customer_id = $erpCustomerId;
+
+        if ($user && ! $trader->user_id) {
+            $trader->user_id = $user->id;
+        }
+
+        $trader->save();
+
+        return $trader;
     }
 
     /** Send (or re-send) a pending order to the ERP. Safe to call twice. */

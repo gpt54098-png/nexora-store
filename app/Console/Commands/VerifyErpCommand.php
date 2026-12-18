@@ -38,7 +38,8 @@ class VerifyErpCommand extends Command
         {--warehouse= : warehouse id when the ERP has more than one}
         {--qty=1 : quantity for checks 1 and 3}
         {--mode= : draft_confirm or confirm_now (default: the configured order mode)}
-        {--customer= : ERP customer id (GUID) to bind a store trader to; required by the ERP}
+        {--customer= : ERP customer id (GUID) to bind a store trader to}
+        {--guest-phone= : run as a guest buyer with this phone; the store provisions the ERP customer}
         {--create-product : create the store-side product row when the ERP product has none}
         {--price=100 : retail price for a product created with --create-product}
         {--json : print the result as JSON}';
@@ -61,15 +62,26 @@ class VerifyErpCommand extends Command
         }
 
         $customer = trim((string) $this->option('customer'));
+        $guestPhone = trim((string) $this->option('guest-phone'));
+        $trader = null;
 
-        if ($customer === '') {
-            $this->error('محتاج --customer=<ERP customer GUID>: الـERP بيرفض أي أوردر من غير customerId.');
-            $this->line('مثال: --customer=01a27ce7-def0-75df-a770-a39579e82904');
+        if ($guestPhone !== '') {
+            // The real case Bilal's customers hit: a guest with only a phone number.
+            // The store must provision the ERP customer itself, once.
+            config(['services.erp.customer_provisioning' => true]);
+            $customer = '(auto — زائر)';
+        } else {
+            if ($customer === '') {
+                $this->error('محتاج --customer=<ERP customer GUID> أو --guest-phone=<رقم> لتشغيل الفحص كزائر.');
+                $this->line('مثال: --customer=01a27ce7-def0-75df-a770-a39579e82904');
 
-            return self::FAILURE;
+                return self::FAILURE;
+            }
+
+            $trader = $this->resolveTrader($customer);
         }
 
-        $trader = $this->resolveTrader($customer);
+        $traderId = $trader?->id;
 
         $product = $this->resolveProduct();
 
@@ -108,7 +120,7 @@ class VerifyErpCommand extends Command
         );
 
         $this->line('ERP: '.$baseUrl.'  |  mode: '.$mode.'  |  صنف: '.$product->name.' (erp '.$product->erp_product_id.')');
-        $this->line('عميل الـERP: '.$customer.'  |  تاجر الستور: #'.$trader->id.' '.$trader->name);
+        $this->line('عميل الـERP: '.$customer.'  |  تاجر الستور: '.($trader ? '#'.$trader->id.' '.$trader->name : '— (زائر، هيتعمل عند أول أوردر)'));
 
         try {
             $before = $this->stockOf($erp, $product, $warehouse);
@@ -132,20 +144,20 @@ class VerifyErpCommand extends Command
             return self::FAILURE;
         }
 
-        $this->checkConfirmationSucceeds($erp, $product, $qty, $warehouse, $before, $trader->id);
-        $this->checkRefusalLeavesNothing($erp, $product, $qty, $warehouse, $trader->id);
-        $this->checkRetryAfterLostReply($erp, $product, $qty, $warehouse, $trader->id);
+        $this->checkConfirmationSucceeds($erp, $product, $qty, $warehouse, $before, $traderId, $guestPhone);
+        $this->checkRefusalLeavesNothing($erp, $product, $qty, $warehouse, $traderId, $guestPhone);
+        $this->checkRetryAfterLostReply($erp, $product, $qty, $warehouse, $traderId, $guestPhone);
 
         return $this->report();
     }
 
     /** Check 1 — the happy path, with the ERP's own stock numbers as proof. */
-    private function checkConfirmationSucceeds(ErpClient $erp, Product $product, float $qty, ?string $warehouse, array $before, int $traderId): void
+    private function checkConfirmationSucceeds(ErpClient $erp, Product $product, float $qty, ?string $warehouse, array $before, ?int $traderId, ?string $guestPhone): void
     {
         $checkout = $this->checkout($erp);
 
         try {
-            $result = $checkout->place($this->payload($product, $qty, 'تأكيد كامل', $traderId));
+            $result = $checkout->place($this->payload($product, $qty, 'تأكيد كامل', $traderId, $guestPhone));
         } catch (\Throwable $e) {
             $this->record('١) تأكيد ناجح من الأول للآخر', false, ['الخطأ' => $e->getMessage()], null, $before, null);
 
@@ -172,7 +184,7 @@ class VerifyErpCommand extends Command
     }
 
     /** Check 2 — refused for stock: no partial order, no orphan hold, stock untouched. */
-    private function checkRefusalLeavesNothing(ErpClient $erp, Product $product, float $qty, ?string $warehouse, int $traderId): void
+    private function checkRefusalLeavesNothing(ErpClient $erp, Product $product, float $qty, ?string $warehouse, ?int $traderId, ?string $guestPhone): void
     {
         $before = $this->safeStock($erp, $product, $warehouse);
 
@@ -186,7 +198,7 @@ class VerifyErpCommand extends Command
         $checkout = $this->checkout($erp);
 
         try {
-            $result = $checkout->place($this->payload($product, $tooMuch, 'رصيد مش كفاية', $traderId));
+            $result = $checkout->place($this->payload($product, $tooMuch, 'رصيد مش كفاية', $traderId, $guestPhone));
         } catch (\Throwable $e) {
             $this->record('٢) رصيد مش كفاية: مفيش أوردر جزئي', false, ['الخطأ' => $e->getMessage()], null, $before, null);
 
@@ -226,7 +238,7 @@ class VerifyErpCommand extends Command
     }
 
     /** Check 3 — the ERP created the order, the reply was lost; the retry must not duplicate. */
-    private function checkRetryAfterLostReply(ErpClient $erp, Product $product, float $qty, ?string $warehouse, int $traderId): void
+    private function checkRetryAfterLostReply(ErpClient $erp, Product $product, float $qty, ?string $warehouse, ?int $traderId, ?string $guestPhone): void
     {
         $before = $this->safeStock($erp, $product, $warehouse);
 
@@ -239,7 +251,7 @@ class VerifyErpCommand extends Command
         $lost = $this->checkout(new LostReplyErpClient($erp));
 
         try {
-            $first = $lost->place($this->payload($product, $qty, 'رد ضايع', $traderId));
+            $first = $lost->place($this->payload($product, $qty, 'رد ضايع', $traderId, $guestPhone));
         } catch (\Throwable $e) {
             $this->record('٣) إعادة إرسال بعد رد ضايع', false, ['الخطأ' => $e->getMessage()], null, $before, null);
 
@@ -345,11 +357,11 @@ class VerifyErpCommand extends Command
         ]);
     }
 
-    private function payload(Product $product, float $qty, string $tag, int $traderId): array
+    private function payload(Product $product, float $qty, string $tag, ?int $traderId, ?string $guestPhone = null): array
     {
         return [
-            'customer_name' => 'VERIFY-ERP — '.$tag,
-            'phone' => '01000000000',
+            'customer_name' => $guestPhone ? 'VERIFY-ERP زائر ('.$tag.')' : 'VERIFY-ERP — '.$tag,
+            'phone' => $guestPhone ?: '01000000000',
             'address' => 'تحقق staging (ADR-005) — مش أوردر حقيقي',
             'notes' => 'ADR-005 staging verification: '.$tag,
             'channel' => 'online',
