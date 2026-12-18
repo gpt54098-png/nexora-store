@@ -698,13 +698,20 @@
 .s-hero--xl .s-hero__content { max-width: 980px; }
 .s-hero__title--xl {
   font-size: clamp(3rem, 8vw, 6rem);
-  line-height: 0.98;
+  line-height: 1.04;
   letter-spacing: -0.02em;
 }
+/* inline, never inline-block: an inline-block with a tight line-height sits
+   off the shared baseline and the gold word drops below the rest of the line. */
 .s-hero__title--xl em {
   font-style: normal;
   color: var(--s-gold);
-  display: inline-block;
+  display: inline;
+}
+.s-br--mobile { display: none; }
+@media (max-width: 767px) {
+  .s-hero__title--xl { line-height: 1.2; }
+  .s-br--mobile { display: inline; }
 }
 .s-hero__scroll {
   display: inline-flex;
@@ -727,10 +734,18 @@
 .s-chapter { display: flex; align-items: baseline; gap: var(--sp-4); margin-bottom: var(--sp-6); }
 .s-chapter__num {
   font-family: var(--font-display);
-  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  /* Arabic-Indic zero (٠) is a small dot: it disappears under ~28px, so the
+     mobile size keeps both digits of the chapter marker legible. */
+  font-size: clamp(2.5rem, 4.2vw, 2.75rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
   color: var(--s-gold);
-  opacity: 0.75;
-  line-height: 1;
+  opacity: 0.95;
+  /* Amiri's ink at 30px is ~53px tall: a line-height of 1 leaves the digits
+     overflowing their box and crowding the row above. */
+  display: inline-block;
+  line-height: 1.45;
+  min-width: 2.4em;
 }
 .s-chapter__line { flex: 1; height: 1px; background: var(--s-gold); opacity: 0.3; }
 

@@ -32,7 +32,7 @@ export default function Home() {
           <div className="s-hero__content">
             <span className="s-hero__eyebrow">تحميص صغير · كاكاو مختار</span>
             <h1 className="s-hero__title s-hero__title--xl">
-              شوكولاتة تُصنع <em>لتُتذكّر</em>
+              شوكولاتة تُصنع<br className="s-br--mobile" /> <em>لتُتذكّر</em>
             </h1>
             <p className="s-hero__sub">
               ألواح داكنة، برالين، وعلب هدايا — تُقطّع طازجة كل يوم وتوصل لباب البيت. للبيت، وللجملة كمان.
