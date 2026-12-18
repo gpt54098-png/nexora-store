@@ -17,6 +17,7 @@ class OrderController extends Controller
         $orders = Order::query()
             ->with(['items', 'trader:id,name'])
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
+            ->when($request->filled('sync_state'), fn ($query) => $query->where('sync_state', $request->string('sync_state')))
             ->latest('id')
             ->paginate($request->integer('per_page', 30));
 

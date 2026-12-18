@@ -11,18 +11,21 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * The real ERP client (ASP.NET Core Minimal APIs, JSON).
+ * The real ERP client — ASP.NET Core Minimal APIs, camelCase JSON.
  *
- * Two things shape this class:
- *  1. The ERP has no "reserve a basket" API. `POST /sales-orders` creates a DRAFT with
- *     no reservation; the reservation happens on `POST /sales-orders/{id}/confirm`
- *     (row locks + credit check + availability check). So createOrder = draft, then confirm.
- *  2. `/confirm` locks every stock row of the warehouse, not one product row. Under load
- *     that queues, so confirm gets its own timeout, its own retry, and its duration is logged.
+ * Shapes verified against the ERP (١٨/١٢/٢٠٢٦):
+ *   POST /sales-orders            -> 201 {"id":"<uuid>","no":"SO-…","total":150,"status":"Draft"}
+ *   POST /sales-orders/{id}/confirm -> 200 {"id":"<uuid>","no":"…","status":"Confirmed","total":50,"cogsTotal":0}
+ *   422 refusal                    -> {"error":"Insufficient available stock to reserve"}  (single field, no code)
+ *   GET  /customers/{id}/prices    -> [{"productId":"<guid>","price":125.0}]  (special prices ONLY)
+ *   GET  /stock                    -> {"productId","warehouseId","qty","reserved","incoming","outgoing",…}
  *
- * Idempotency: the ERP stores the key with the full response for POST requests and
- * replays it with `Idempotency-Replayed: true`. The same key with a different body is a
- * 422, and a request still in flight is a 409 that is never retried by them.
+ * Three things shape this class:
+ *  1. There is no "reserve a basket" API. `POST /sales-orders` is a DRAFT with no
+ *     reservation; stock is taken on `/confirm` (row locks + credit + availability).
+ *  2. `/confirm` locks every stock row of the warehouse, so it gets its own timeout and
+ *     its duration is logged — that number is what tells us when it starts to queue.
+ *  3. `GET /stock` has no `available`: the ERP sends qty and reserved, we subtract.
  */
 class HttpErpClient implements ErpClient
 {
@@ -32,6 +35,8 @@ class HttpErpClient implements ErpClient
         private readonly int $timeout = 8,
         private readonly int $confirmTimeout = 20,
         private readonly string $reservationMode = 'at_confirm',
+        // 'draft_confirm' (default) or 'confirm_now' once the ERP ships /confirm-now.
+        private readonly string $orderMode = 'draft_confirm',
     ) {}
 
     public static function fromConfig(): self
@@ -42,6 +47,7 @@ class HttpErpClient implements ErpClient
             (int) config('services.erp.timeout', 8),
             (int) config('services.erp.confirm_timeout', 20),
             (string) config('services.erp.reservation_mode', 'at_confirm'),
+            (string) config('services.erp.order_mode', 'draft_confirm'),
         );
     }
 
@@ -56,30 +62,40 @@ class HttpErpClient implements ErpClient
         }
 
         $response = $this->send('POST', '/reservations', [
-            'external_id' => $externalId,
+            'externalId' => $externalId,
             'items' => $items,
-            'ttl_seconds' => $ttlSeconds,
+            'ttlSeconds' => $ttlSeconds,
         ], $externalId.':reservation');
 
         return [
-            'reservation_id' => $response['reservationId'] ?? $response['reservation_id'] ?? null,
+            'reservation_id' => $response['reservationId'] ?? null,
             'status' => $response['status'] ?? 'held',
-            'expires_at' => $response['expiresAt'] ?? $response['expires_at'] ?? null,
+            'expires_at' => $response['expiresAt'] ?? null,
         ];
     }
 
     public function createOrder(array $payload, string $idempotencyKey): array
     {
-        // 1) Draft: the ERP records the order but reserves nothing.
-        $draft = $this->send('POST', '/sales-orders', $this->draftPayload($payload), $idempotencyKey);
+        $body = $this->draftPayload($payload);
 
-        $erpOrderId = $draft['id'] ?? $draft['orderId'] ?? $draft['order_id'] ?? null;
+        // The ERP is adding an atomic create+confirm endpoint. Until it is live the
+        // default stays draft → confirm; the switch is one config value, no code change.
+        if ($this->orderMode === 'confirm_now') {
+            $result = $this->send('POST', '/sales-orders/confirm-now', $body, $idempotencyKey, $this->confirmTimeout);
 
-        if (! $erpOrderId) {
-            throw new ErpRejectedException('validation', 'الـERP رجع أوردر من غير رقم.');
+            return $this->result($result, $payload);
         }
 
-        // 2) Confirm: row locks + credit check + availability. This is where stock is taken.
+        // 1) Draft: the ERP records the order, reserves nothing.
+        $draft = $this->send('POST', '/sales-orders', $body, $idempotencyKey);
+
+        $erpOrderId = $draft['id'] ?? null;
+
+        if (! $erpOrderId) {
+            throw new ErpRejectedException('validation', 'الـERP رجع أوردر من غير id.');
+        }
+
+        // 2) Confirm: row locks + credit + availability. This is where stock is taken.
         $confirm = $this->send(
             'POST',
             '/sales-orders/'.$erpOrderId.'/confirm',
@@ -88,11 +104,19 @@ class HttpErpClient implements ErpClient
             $this->confirmTimeout,
         );
 
+        return $this->result($confirm + ['id' => $erpOrderId], $payload);
+    }
+
+    /** @param array<string,mixed> $body */
+    private function result(array $body, array $payload): array
+    {
         return [
-            'erp_order_id' => (string) $erpOrderId,
-            'status' => $confirm['status'] ?? 'confirmed',
-            'total' => (float) ($confirm['total'] ?? $draft['total'] ?? $payload['total'] ?? 0),
-            'invoice' => $this->invoice($confirm) ?? $this->invoice($draft),
+            'erp_order_id' => (string) ($body['id'] ?? ''),
+            'erp_order_no' => $body['no'] ?? null,
+            'status' => $body['status'] ?? 'Confirmed',
+            'total' => (float) ($body['total'] ?? $payload['total'] ?? 0),
+            // The ERP issues invoices itself; the store never invents a number (ADR-002).
+            'invoice' => is_array($body['invoice'] ?? null) ? $body['invoice'] : null,
         ];
     }
 
@@ -106,15 +130,16 @@ class HttpErpClient implements ErpClient
 
         $order = $response['items'][0] ?? $response['orders'][0] ?? $response;
 
-        if (! is_array($order) || empty($order['id'] ?? $order['orderId'] ?? null)) {
+        if (! is_array($order) || empty($order['id'])) {
             return null;
         }
 
         return [
-            'erp_order_id' => (string) ($order['id'] ?? $order['orderId']),
-            'status' => $order['status'] ?? 'confirmed',
+            'erp_order_id' => (string) $order['id'],
+            'erp_order_no' => $order['no'] ?? null,
+            'status' => $order['status'] ?? 'Confirmed',
             'total' => (float) ($order['total'] ?? 0),
-            'invoice' => $this->invoice($order),
+            'invoice' => is_array($order['invoice'] ?? null) ? $order['invoice'] : null,
         ];
     }
 
@@ -125,7 +150,7 @@ class HttpErpClient implements ErpClient
             'reason' => $reason,
         ], $externalId.':cancel');
 
-        return ['status' => $response['status'] ?? 'cancelled'];
+        return ['status' => $response['status'] ?? 'Cancelled'];
     }
 
     public function trader(string $erpCustomerId): array
@@ -136,31 +161,103 @@ class HttpErpClient implements ErpClient
         return [
             'erp_customer_id' => $erpCustomerId,
             'name' => $customer['name'] ?? '',
-            'credit_limit' => (float) ($customer['creditLimit'] ?? $customer['credit_limit'] ?? 0),
-            'balance' => (float) ($balance['balance'] ?? $balance['amount'] ?? 0),
+            'credit_limit' => (float) ($customer['creditLimit'] ?? 0),
+            'balance' => (float) ($balance['balance'] ?? 0),
         ];
     }
 
-    /** The trader's effective price after customer → price list → wholesale/retail. */
+    /**
+     * Effective prices for a trader: customer price → wholesale → retail.
+     *
+     * `GET /customers/{id}/prices` returns ONLY special prices, so an empty answer means
+     * "no special prices", not "no prices". The base prices come from `GET /products`
+     * (`sellPrice` retail, `wholesalePrice`). Without this merge the trader sees zero.
+     *
+     * @return array<string,array{product_id:string,price:?float,source:string}>
+     */
     public function prices(array $productIds, ?string $erpCustomerId = null): array
     {
         if (! $erpCustomerId) {
             return [];
         }
 
-        $response = $this->send('GET', '/customers/'.$erpCustomerId.'/prices', [
-            'productIds' => implode(',', $productIds),
-        ], null, $this->timeout, false);
+        $special = [];
+        try {
+            $rows = $this->send('GET', '/customers/'.$erpCustomerId.'/prices', [], null, $this->timeout, false);
+            foreach (($rows['items'] ?? $rows) as $row) {
+                if (is_array($row) && isset($row['productId'])) {
+                    $special[(string) $row['productId']] = (float) ($row['price'] ?? 0);
+                }
+            }
+        } catch (ErpUnavailableException) {
+            // Fall through to base prices: a trader must never see an empty price list
+            // because one endpoint was down.
+        }
 
-        return $response['items'] ?? $response ?? [];
+        $base = [];
+        $products = $this->send('GET', '/products', [], null, $this->timeout, false);
+        foreach (($products['items'] ?? $products) as $row) {
+            if (! is_array($row) || ! isset($row['id'])) {
+                continue;
+            }
+            $base[(string) $row['id']] = [
+                'retail' => $row['sellPrice'] ?? null,
+                'wholesale' => $row['wholesalePrice'] ?? null,
+            ];
+        }
+
+        $out = [];
+        foreach ($productIds as $id) {
+            $id = (string) $id;
+
+            if (isset($special[$id])) {
+                $out[$id] = ['product_id' => $id, 'price' => $special[$id], 'source' => 'customer'];
+            } elseif (isset($base[$id]['wholesale'])) {
+                $out[$id] = ['product_id' => $id, 'price' => (float) $base[$id]['wholesale'], 'source' => 'wholesale'];
+            } elseif (isset($base[$id]['retail'])) {
+                $out[$id] = ['product_id' => $id, 'price' => (float) $base[$id]['retail'], 'source' => 'retail'];
+            } else {
+                $out[$id] = ['product_id' => $id, 'price' => null, 'source' => 'missing'];
+            }
+        }
+
+        return $out;
     }
 
-    /** Stock as the ERP sees it: product × warehouse, with reserved/in/out. */
+    /**
+     * Stock as the ERP sees it, product × warehouse. There is no `available` field in
+     * the ERP response — available = qty − reserved, computed here (ADR-004).
+     *
+     * @return array<int,array{product_id:string,warehouse_id:string,quantity:float,reserved:float,available:float,version:?int,raw:array}>
+     */
     public function stock(?string $warehouseId = null): array
     {
         $response = $this->send('GET', '/stock', array_filter(['warehouseId' => $warehouseId]), null, $this->timeout, false);
 
-        return $response['items'] ?? $response ?? [];
+        $rows = $response['items'] ?? $response;
+        $out = [];
+
+        foreach ($rows as $row) {
+            if (! is_array($row) || ! isset($row['productId'])) {
+                continue;
+            }
+
+            $qty = (float) ($row['qty'] ?? 0);
+            $reserved = (float) ($row['reserved'] ?? 0);
+
+            $out[] = [
+                'product_id' => (string) $row['productId'],
+                'warehouse_id' => (string) ($row['warehouseId'] ?? ''),
+                'quantity' => $qty,
+                'reserved' => $reserved,
+                'available' => $qty - $reserved,
+                // The ERP is adding a Version column; used to detect a stale copy only.
+                'version' => isset($row['version']) ? (int) $row['version'] : null,
+                'raw' => $row,
+            ];
+        }
+
+        return $out;
     }
 
     private function draftPayload(array $payload): array
@@ -171,28 +268,11 @@ class HttpErpClient implements ErpClient
             'customer' => $payload['customer'] ?? [],
             'paymentMethod' => $payload['payment_method'] ?? 'cash',
             'items' => collect($payload['items'] ?? [])->map(fn ($item) => [
-                'productId' => $item['product_id'],
+                'productId' => $item['erp_product_id'] ?? $item['product_id'],
                 'unit' => $item['unit'],
                 'quantity' => $item['quantity'],
                 'lineTotal' => $item['line_total'] ?? null,
             ])->all(),
-        ];
-    }
-
-    private function invoice(array $body): ?array
-    {
-        $invoice = $body['invoice'] ?? null;
-
-        if (! is_array($invoice)) {
-            $number = $body['invoiceNumber'] ?? $body['invoice_number'] ?? null;
-
-            return $number ? ['number' => $number, 'status' => $body['invoiceStatus'] ?? 'issued', 'url' => $body['invoiceUrl'] ?? null] : null;
-        }
-
-        return [
-            'number' => $invoice['number'] ?? $invoice['invoiceNumber'] ?? '',
-            'status' => $invoice['status'] ?? 'issued',
-            'url' => $invoice['url'] ?? $invoice['pdfUrl'] ?? null,
         ];
     }
 
@@ -228,26 +308,32 @@ class HttpErpClient implements ErpClient
             throw new ErpUnavailableException('مش قادر أوصل للـERP: '.$e->getMessage());
         }
 
-        $duration = (int) round((microtime(true) - $started) * 1000);
         $body = $response->json() ?? [];
-        $replayed = $response->header('Idempotency-Replayed') === 'true';
+        $replayed = strtolower((string) $response->header('Idempotent-Replay')) === 'true';
 
-        $this->log($path, $idempotencyKey, $response->status(), $response->successful(), null, $started, $replayed);
+        $this->log(
+            $path,
+            $idempotencyKey,
+            $response->status(),
+            $response->successful(),
+            // The raw ERP answer is kept: with a single `error` field and no code, this
+            // text is the only way to review what the ERP actually refused.
+            $response->successful() ? null : $this->rawError($body, $response),
+            $started,
+            $replayed,
+        );
 
         if ($response->successful()) {
             return $body;
         }
 
-        // 409 from the ERP means "the same request is still in flight" — retryable, never a rejection.
+        // 409 = the same request is still being processed. Retryable, never a rejection.
         if ($response->status() === 409) {
-            throw new ErpUnavailableException('الـERP لسه بيعالج نفس الطلب (409). هيعاد المحاولة.');
+            throw new ErpUnavailableException('الـERP لسه بيعالج نفس الطلب (409): '.$this->rawError($body, $response));
         }
 
         if ($response->status() === 422) {
-            // Same key with a different body is a programming error, not a stock problem.
-            $reason = $body['code'] ?? $body['errorCode'] ?? ($idempotencyKey && str_contains((string) ($body['message'] ?? ''), 'Idempotency') ? 'validation' : 'validation');
-
-            throw new ErpRejectedException($reason, $body['message'] ?? 'الـERP رفض الطلب (422).');
+            throw new ErpRejectedException($this->rejectionReason($body), $this->rawError($body, $response));
         }
 
         if ($response->status() === 404 && ! $throwOnMissing) {
@@ -255,6 +341,36 @@ class HttpErpClient implements ErpClient
         }
 
         throw new ErpUnavailableException('الـERP رجّع خطأ '.$response->status().': '.substr($response->body(), 0, 200));
+    }
+
+    /**
+     * The ERP sends one `error` string for every refusal — stock refusals in English,
+     * credit refusals in Arabic — so there is no field to branch on.
+     *
+     * TODO: temporary. The ERP is adding `code` next to `error` (out_of_stock,
+     * credit_limit, …). When it arrives, `code` wins and this text matching goes away.
+     * Do not extend the phrase lists below in the meantime; log the raw text instead.
+     */
+    private function rejectionReason(array $body): string
+    {
+        if (! empty($body['code'])) {
+            return (string) $body['code'];
+        }
+
+        $text = mb_strtolower((string) ($body['error'] ?? $body['message'] ?? ''));
+
+        return match (true) {
+            str_contains($text, 'stock'), str_contains($text, 'reserve'), str_contains($text, 'available') => 'out_of_stock',
+            str_contains($text, 'credit'), str_contains($text, 'ائتمان'), str_contains($text, 'رصيد'), str_contains($text, 'مديون') => 'credit_limit',
+            default => 'rejected',
+        };
+    }
+
+    private function rawError(array $body, Response $response): string
+    {
+        $text = $body['error'] ?? $body['message'] ?? null;
+
+        return is_string($text) && $text !== '' ? $text : substr((string) $response->body(), 0, 400);
     }
 
     private function log(string $path, ?string $key, ?int $status, bool $ok, ?string $error, float $started, bool $replayed = false): void
@@ -268,7 +384,7 @@ class HttpErpClient implements ErpClient
                 'duration_ms' => (int) round((microtime(true) - $started) * 1000),
                 'replayed' => $replayed,
                 'ok' => $ok,
-                'error' => $error ? substr($error, 0, 490) : null,
+                'error' => $error ? mb_substr($error, 0, 480) : null,
             ]);
         } catch (\Throwable $e) {
             Log::warning('integration log failed: '.$e->getMessage());

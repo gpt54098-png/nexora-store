@@ -23,6 +23,13 @@ use Illuminate\Support\Str;
  */
 final class CheckoutService
 {
+    /**
+     * How many times a pending order is re-sent before a human is asked to look.
+     * An order must never sit in "pending" forever: after this it becomes
+     * needs_review and stops being retried automatically.
+     */
+    public const MAX_SYNC_ATTEMPTS = 8;
+
     public function __construct(
         private readonly OrderService $orders,
         private readonly ErpClient $erp,
@@ -92,6 +99,17 @@ final class CheckoutService
     /** Send (or re-send) a pending order to the ERP. Safe to call twice. */
     public function push(Order $order): array
     {
+        // Only an order that is still waiting may be pushed. A confirmed or rejected
+        // order is never sent again, so a late retry cannot resurrect a cancelled order.
+        if ($order->sync_state !== 'pending_sync') {
+            return [
+                'order' => $order,
+                'state' => $order->sync_state,
+                'http' => 200,
+                'message' => 'الأوردر ده مش في انتظار المزامنة، مش هيتبعت تاني.',
+            ];
+        }
+
         $payload = $this->payload($order);
 
         try {
@@ -121,6 +139,8 @@ final class CheckoutService
         } catch (ErpRejectedException $rejection) {
             $this->log('to_erp', 'POST /v1/orders', $order->external_id, 422, false, $payload, $rejection->getMessage());
 
+            // Whole order or nothing: the ERP confirms in one transaction, so a refusal
+            // on any single item cancels the entire order. Nothing stays half-confirmed.
             [$state, $http, $message] = match ($rejection->reason) {
                 'out_of_stock' => ['rejected_out_of_stock', 409, 'الصنف ده خلص قبل ما نأكد طلبك. مفيش حاجة اتخصمت، ونقدر نقترح بديل.'],
                 'credit_limit' => ['rejected_credit', 422, 'الأوردر اتعدى حد الائتمان. محتاج تحصيل قبل أوردر جديد.'],
@@ -167,7 +187,7 @@ final class CheckoutService
 
         $pending = Order::query()
             ->where('sync_state', 'pending_sync')
-            ->where('sync_attempts', '<', 8)
+            ->where('sync_attempts', '<', self::MAX_SYNC_ATTEMPTS)
             ->orderBy('id')
             ->limit($limit)
             ->get();
@@ -203,7 +223,24 @@ final class CheckoutService
             $result['state'] === 'confirmed' ? $confirmed++ : $stillPending++;
         }
 
-        return ['confirmed' => $confirmed, 'pending' => $stillPending];
+        // Nothing waits forever. Orders that used up their attempts move to
+        // needs_review: a human checks the ERP (the order may or may not exist there)
+        // and decides. They are never auto-confirmed and never silently dropped.
+        $stuck = Order::query()
+            ->where('sync_state', 'pending_sync')
+            ->where('sync_attempts', '>=', self::MAX_SYNC_ATTEMPTS)
+            ->get();
+
+        foreach ($stuck as $order) {
+            $order->update([
+                'sync_state' => 'needs_review',
+                'last_sync_error' => trim(($order->last_sync_error ?? '').' | وقفت المحاولات — محتاج مراجعة يدوية.'),
+            ]);
+
+            $this->log('to_erp', 'sync/needs_review', (string) $order->external_id, null, false, [], 'تجاوز عدد المحاولات ('.self::MAX_SYNC_ATTEMPTS.').');
+        }
+
+        return ['confirmed' => $confirmed, 'pending' => $stillPending, 'needs_review' => $stuck->count()];
     }
 
     private function payload(Order $order): array

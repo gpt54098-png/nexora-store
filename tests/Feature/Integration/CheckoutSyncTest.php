@@ -131,4 +131,85 @@ class CheckoutSyncTest extends TestCase
             ->assertJsonPath('order.invoice.number', 'INV-2026-000123')
             ->assertJsonPath('order.invoice.url', $order->invoice_url);
     }
+
+    public function test_one_failed_item_rejects_the_whole_order(): void
+    {
+        $a = $this->product(10);
+        $b = $this->product(10);
+        $this->erp->failWith = 'out_of_stock';
+
+        $response = $this->postJson('/api/store/orders', [
+            'customer_name' => 'عميل تجريبي',
+            'phone' => '01000000000',
+            'items' => [
+                ['product_id' => $a->id, 'unit' => 'piece', 'quantity' => 2],
+                ['product_id' => $b->id, 'unit' => 'piece', 'quantity' => 3],
+            ],
+        ]);
+
+        $response->assertStatus(409);
+
+        $order = Order::firstOrFail();
+        $this->assertSame('cancelled', $order->status, 'الأوردر كله اتلغى — مفيش تأكيد جزئي');
+        $this->assertSame('rejected_out_of_stock', $order->sync_state);
+        $this->assertCount(2, $order->items, 'الأصناف محفوظة للمراجعة، لكن ولا واحد منها اتأكد');
+        $this->assertSame(10.0, app(StockService::class)->available($a->id));
+        $this->assertSame(10.0, app(StockService::class)->available($b->id));
+    }
+
+    public function test_a_rejected_order_is_never_pushed_again(): void
+    {
+        $product = $this->product(10);
+        $this->erp->failWith = 'out_of_stock';
+
+        $this->order($product)->assertStatus(409);
+        $order = Order::firstOrFail();
+        $this->assertSame('rejected_out_of_stock', $order->sync_state);
+
+        $this->erp->failWith = null;
+        $callsBefore = $this->erp->calls;
+
+        // حتى لو حد شغّل المزامنة تاني، الأوردر الملغي مابيتبعتش.
+        $this->artisan('nexora:sync-orders')->assertSuccessful();
+
+        $this->assertSame($callsBefore, $this->erp->calls);
+        $this->assertSame('cancelled', $order->fresh()->status);
+    }
+
+    public function test_an_order_that_used_up_its_attempts_goes_to_needs_review_instead_of_hanging(): void
+    {
+        $product = $this->product(10);
+        $this->erp->failWith = 'down';
+
+        $this->order($product)->assertStatus(202);
+
+        $order = Order::firstOrFail();
+        $order->update(['sync_attempts' => \App\Services\CheckoutService::MAX_SYNC_ATTEMPTS]);
+
+        $this->artisan('nexora:sync-orders')->assertSuccessful();
+
+        $order->refresh();
+        $this->assertSame('needs_review', $order->sync_state, 'مفيش أوردر بيفضل معلق للأبد');
+        $this->assertSame('new', $order->status, 'الحالة ماتغيرتش لتأكيد ولا إلغاء — محتاج مراجعة بشر');
+        $this->assertStringContainsString('مراجعة', (string) $order->last_sync_error);
+
+        // ومابيتعادش تلقائيًا بعد كده.
+        $calls = $this->erp->calls;
+        $this->artisan('nexora:sync-orders')->assertSuccessful();
+        $this->assertSame($calls, $this->erp->calls);
+    }
+
+    public function test_a_stale_stock_version_is_a_warning_and_does_not_block_a_sale(): void
+    {
+        $product = $this->product(10);
+        $stock = \App\Models\Stock::where('product_id', $product->id)->firstOrFail();
+        $stock->update(['erp_version' => 5, 'erp_version_fetched_at' => now()->subHour()]);
+
+        $this->assertTrue($stock->versionIsStale(6), 'نسختنا أقدم من نسخة الـERP');
+        $this->assertFalse($stock->versionIsStale(5));
+        $this->assertFalse($stock->versionIsStale(null), 'الـERP لسه مابيبعتش Version — مش معناها قديمة');
+
+        // والتحقق الحقيقي في الـERP وقت التأكيد: البيع المحلي مابيتقفلش بسبب النسخة.
+        $this->assertSame(10.0, app(StockService::class)->available($product->id));
+    }
 }

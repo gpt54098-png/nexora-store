@@ -39,6 +39,18 @@ class HealthController extends Controller
             $ok = false;
         }
 
+        // Orders waiting on the ERP are counted, not treated as a failed check:
+        // the monitor alerts on the number, and /health stays green for the app.
+        try {
+            $checks['orders'] = [
+                'ok' => true,
+                'pending_sync' => \App\Models\Order::query()->where('sync_state', 'pending_sync')->count(),
+                'needs_review' => \App\Models\Order::query()->where('sync_state', 'needs_review')->count(),
+            ];
+        } catch (Throwable) {
+            $checks['orders'] = ['ok' => true, 'pending_sync' => null, 'needs_review' => null];
+        }
+
         return response()->json([
             'status' => $ok ? 'ok' : 'fail',
             'app' => 'NEXORA Store',

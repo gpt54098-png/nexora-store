@@ -8,24 +8,25 @@ use App\Integration\Http\HttpErpClient;
 use App\Models\IntegrationLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
- * المحوّل الحقيقي للـERP. الاختبارات دي بتتأكد من:
- * - المسار: draft على /sales-orders ثم confirm على /sales-orders/{id}/confirm
- * - إن الـIdempotency-Key بيتبعت على الاتنين، وبيفضل نفسه في إعادة المحاولة
- * - معنى أكواد الـERP: 409 = لسه بيعالج (يتعاد)، 422 = رفض
- * - إن زمن /confirm بيتسجل، لأنه بيقفل صفوف مخزون المخزن
+ * المحوّل الحقيقي للـERP، على شكل الـJSON اللي الـERP بيرجّعه فعلًا (camelCase):
+ * - draft على /sales-orders بيرجّع {"id","no","total","status":"Draft"} → المفتاح `id`
+ * - confirm على /sales-orders/{id}/confirm بيرجّع {"id","status":"Confirmed",…}
+ * - الرفض 422 بحقل `error` واحد بس، مفيش `code` → fallback مؤقت على نص الرسالة
+ * - إعادة التشغيل هيدرها `Idempotent-Replay: true`
+ * - /stock مفيش فيه `available` → qty − reserved
+ * - /customers/{id}/prices بيرجّع الأسعار الخاصة بس → لازم دمج مع /products
  */
 class HttpErpClientTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function client(): HttpErpClient
+    private function client(string $orderMode = 'draft_confirm'): HttpErpClient
     {
-        return new HttpErpClient('https://erp.test', 'test-key', 8, 20, 'at_confirm');
+        return new HttpErpClient('https://erp.test', 'test-key', 8, 20, 'at_confirm', $orderMode);
     }
 
     private function payload(): array
@@ -36,113 +37,175 @@ class HttpErpClientTest extends TestCase
             'customer' => ['name' => 'عميل تجريبي', 'phone' => '01000000000'],
             'payment_method' => 'cash',
             'total' => 200.0,
-            'items' => [['product_id' => 5, 'unit' => 'piece', 'quantity' => 2, 'line_total' => 200.0]],
+            'items' => [['product_id' => 5, 'erp_product_id' => 'G-5', 'unit' => 'piece', 'quantity' => 2, 'line_total' => 200.0]],
         ];
     }
 
     public function test_it_creates_a_draft_then_confirms_it(): void
     {
         Http::fake([
-            'erp.test/sales-orders' => Http::response(['id' => 'ERP-1', 'status' => 'draft', 'total' => 200], 201),
-            'erp.test/sales-orders/ERP-1/confirm' => Http::response([
-                'status' => 'confirmed',
-                'total' => 200,
-                'invoice' => ['number' => 'INV-9', 'status' => 'issued', 'url' => 'https://erp.test/inv/9.pdf'],
-            ], 200),
+            'erp.test/sales-orders' => Http::response(['id' => 'uuid-1', 'no' => 'SO-261218-313BFD', 'total' => 200, 'status' => 'Draft'], 201),
+            'erp.test/sales-orders/uuid-1/confirm' => Http::response(['id' => 'uuid-1', 'no' => 'SO-261218-313BFD', 'status' => 'Confirmed', 'total' => 200, 'cogsTotal' => 0], 200),
         ]);
 
         $result = $this->client()->createOrder($this->payload(), '01JEXTERNAL0000000000000A');
 
-        $this->assertSame('ERP-1', $result['erp_order_id']);
-        $this->assertSame('confirmed', $result['status']);
-        $this->assertSame('INV-9', $result['invoice']['number']);
+        $this->assertSame('uuid-1', $result['erp_order_id']);
+        $this->assertSame('Confirmed', $result['status']);
+        $this->assertSame('SO-261218-313BFD', $result['erp_order_no']);
+        $this->assertSame(200.0, $result['total']);
+        $this->assertNull($result['invoice'], 'الستور مابيخترعش فاتورة — الفاتورة من الـERP');
 
-        Http::assertSent(fn (Request $request) => $request->url() === 'https://erp.test/sales-orders'
+        Http::assertSent(fn ($request) => $request->url() === 'https://erp.test/sales-orders'
             && $request->method() === 'POST'
-            && $request->hasHeader('Idempotency-Key', '01JEXTERNAL0000000000000A'));
+            && $request->header('Idempotency-Key')[0] === '01JEXTERNAL0000000000000A'
+            && $request['items'][0]['productId'] === 'G-5');
 
-        Http::assertSent(fn (Request $request) => $request->url() === 'https://erp.test/sales-orders/ERP-1/confirm'
-            && $request->hasHeader('Idempotency-Key', '01JEXTERNAL0000000000000A:confirm'));
+        Http::assertSent(fn ($request) => $request->url() === 'https://erp.test/sales-orders/uuid-1/confirm'
+            && $request->header('Idempotency-Key')[0] === '01JEXTERNAL0000000000000A:confirm');
     }
 
-    public function test_a_409_means_still_processing_and_is_retryable(): void
+    public function test_a_stock_refusal_is_mapped_from_the_single_error_field(): void
     {
         Http::fake([
-            'erp.test/sales-orders' => Http::response(['id' => 'ERP-2', 'status' => 'draft'], 201),
-            'erp.test/sales-orders/ERP-2/confirm' => Http::response(['message' => 'in progress'], 409),
+            'erp.test/sales-orders' => Http::response(['id' => 'uuid-2', 'status' => 'Draft', 'total' => 200], 201),
+            'erp.test/sales-orders/uuid-2/confirm' => Http::response(['error' => 'Insufficient available stock to reserve'], 422),
         ]);
 
-        $this->expectException(ErpUnavailableException::class);
+        try {
+            $this->client()->createOrder($this->payload(), 'KEY-2');
+            $this->fail('المفروض يرفض.');
+        } catch (ErpRejectedException $e) {
+            $this->assertSame('out_of_stock', $e->reason);
+            $this->assertSame('Insufficient available stock to reserve', $e->getMessage());
+        }
 
-        $this->client()->createOrder($this->payload(), 'KEY-2');
+        $log = IntegrationLog::where('endpoint', '/sales-orders/uuid-2/confirm')->latest('id')->firstOrFail();
+        $this->assertSame(422, $log->status_code);
+        $this->assertSame('Insufficient available stock to reserve', $log->error, 'النص الخام محفوظ للمراجعة');
     }
 
-    public function test_a_422_with_a_stock_code_is_a_final_rejection(): void
+    public function test_an_arabic_credit_refusal_is_told_apart_from_stock(): void
     {
         Http::fake([
-            'erp.test/sales-orders' => Http::response(['id' => 'ERP-3', 'status' => 'draft'], 201),
-            'erp.test/sales-orders/ERP-3/confirm' => Http::response(['code' => 'out_of_stock', 'message' => 'not enough'], 422),
+            'erp.test/sales-orders' => Http::response(['id' => 'uuid-3', 'status' => 'Draft'], 201),
+            'erp.test/sales-orders/uuid-3/confirm' => Http::response(['error' => 'تم تجاوز حد الائتمان المسموح للعميل'], 422),
         ]);
 
         try {
             $this->client()->createOrder($this->payload(), 'KEY-3');
-            $this->fail('لازم يرفض');
-        } catch (ErpRejectedException $rejection) {
-            $this->assertSame('out_of_stock', $rejection->reason);
+            $this->fail('المفروض يرفض.');
+        } catch (ErpRejectedException $e) {
+            $this->assertSame('credit_limit', $e->reason);
         }
     }
 
-    public function test_a_connection_failure_on_confirm_is_retryable(): void
+    public function test_a_code_field_wins_once_the_erp_ships_it(): void
     {
         Http::fake([
-            'erp.test/sales-orders' => Http::response(['id' => 'ERP-4', 'status' => 'draft'], 201),
-            'erp.test/sales-orders/ERP-4/confirm' => fn () => throw new ConnectionException('timeout'),
+            'erp.test/sales-orders' => Http::response(['id' => 'uuid-4', 'status' => 'Draft'], 201),
+            'erp.test/sales-orders/uuid-4/confirm' => Http::response(['code' => 'credit_limit', 'error' => 'Insufficient available stock to reserve'], 422),
+        ]);
+
+        try {
+            $this->client()->createOrder($this->payload(), 'KEY-4');
+            $this->fail('المفروض يرفض.');
+        } catch (ErpRejectedException $e) {
+            $this->assertSame('credit_limit', $e->reason, 'الكود بيغلب مطابقة النص');
+        }
+    }
+
+    public function test_409_means_still_processing_and_is_retryable(): void
+    {
+        Http::fake([
+            'erp.test/sales-orders' => Http::response(['id' => 'uuid-5', 'status' => 'Draft'], 201),
+            'erp.test/sales-orders/uuid-5/confirm' => Http::response(['error' => 'Request still processing'], 409),
         ]);
 
         $this->expectException(ErpUnavailableException::class);
 
-        $this->client()->createOrder($this->payload(), 'KEY-4');
+        $this->client()->createOrder($this->payload(), 'KEY-5');
     }
 
-    public function test_confirm_duration_and_replays_are_logged(): void
+    public function test_a_replayed_answer_is_flagged_and_every_call_records_its_duration(): void
     {
         Http::fake([
-            'erp.test/sales-orders' => Http::response(['id' => 'ERP-5', 'status' => 'draft'], 201),
-            'erp.test/sales-orders/ERP-5/confirm' => Http::response(['status' => 'confirmed'], 200, ['Idempotency-Replayed' => 'true']),
+            'erp.test/sales-orders' => Http::response(['id' => 'uuid-6', 'status' => 'Draft'], 201),
+            'erp.test/sales-orders/uuid-6/confirm' => Http::response(
+                ['id' => 'uuid-6', 'status' => 'Confirmed', 'total' => 200],
+                200,
+                ['Idempotent-Replay' => 'true'],
+            ),
         ]);
 
-        $this->client()->createOrder($this->payload(), 'KEY-5');
+        $this->client()->createOrder($this->payload(), 'KEY-6');
 
-        $confirm = IntegrationLog::where('endpoint', '/sales-orders/ERP-5/confirm')->firstOrFail();
-        $this->assertNotNull($confirm->duration_ms);
+        $confirm = IntegrationLog::where('endpoint', '/sales-orders/uuid-6/confirm')->firstOrFail();
         $this->assertTrue($confirm->replayed);
         $this->assertTrue($confirm->ok);
+        $this->assertNotNull($confirm->duration_ms);
+        $this->assertNotNull(IntegrationLog::where('endpoint', '/sales-orders')->firstOrFail()->duration_ms);
     }
 
-    public function test_reservation_is_deferred_to_confirm_when_the_erp_has_no_reservation_api(): void
-    {
-        Http::fake();
-
-        $result = $this->client()->reserve('01JEXTERNAL0000000000000A', [['product_id' => 1, 'quantity' => 1]]);
-
-        $this->assertSame('deferred_to_confirm', $result['status']);
-        $this->assertNull($result['reservation_id']);
-        Http::assertNothingSent();
-    }
-
-    public function test_the_trader_price_and_balance_come_from_the_erp(): void
+    public function test_the_single_call_mode_uses_confirm_now_and_skips_the_draft(): void
     {
         Http::fake([
-            'erp.test/customers/TRD-77' => Http::response(['name' => 'تاجر', 'creditLimit' => 5000], 200),
-            'erp.test/customers/TRD-77/balance' => Http::response(['balance' => 1200], 200),
-            'erp.test/customers/TRD-77/prices*' => Http::response(['items' => [['productId' => 5, 'price' => 90]]], 200),
+            'erp.test/sales-orders/confirm-now' => Http::response(['id' => 'uuid-7', 'no' => 'SO-7', 'status' => 'Confirmed', 'total' => 200], 200),
         ]);
 
-        $trader = $this->client()->trader('TRD-77');
-        $prices = $this->client()->prices([5], 'TRD-77');
+        $result = $this->client('confirm_now')->createOrder($this->payload(), 'KEY-7');
 
-        $this->assertSame(5000.0, $trader['credit_limit']);
-        $this->assertSame(1200.0, $trader['balance']);
-        $this->assertSame(90, $prices[0]['price']);
+        $this->assertSame('uuid-7', $result['erp_order_id']);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->url() === 'https://erp.test/sales-orders/confirm-now'
+            && $request->header('Idempotency-Key')[0] === 'KEY-7');
+    }
+
+    public function test_prices_merge_special_prices_with_the_product_base_prices(): void
+    {
+        Http::fake([
+            'erp.test/customers/C1/prices*' => Http::response([['productId' => 'G-1', 'price' => 125.0]], 200),
+            'erp.test/products*' => Http::response(['items' => [
+                ['id' => 'G-1', 'sellPrice' => 200, 'wholesalePrice' => 150],
+                ['id' => 'G-2', 'sellPrice' => 300, 'wholesalePrice' => 250],
+                ['id' => 'G-3', 'sellPrice' => 90, 'wholesalePrice' => null],
+            ]], 200),
+        ]);
+
+        $prices = $this->client()->prices(['G-1', 'G-2', 'G-3', 'G-4'], 'C1');
+
+        $this->assertSame(125.0, $prices['G-1']['price']);
+        $this->assertSame('customer', $prices['G-1']['source']);
+        $this->assertSame(250.0, $prices['G-2']['price'], 'مفيش سعر خاص → سعر الجملة');
+        $this->assertSame('wholesale', $prices['G-2']['source']);
+        $this->assertSame(90.0, $prices['G-3']['price'], 'مفيش جملة → سعر التجزئة');
+        $this->assertNull($prices['G-4']['price']);
+        $this->assertSame('missing', $prices['G-4']['source'], 'الصنف مش موجود في الـERP — بنقولها صريحة مش صفر');
+    }
+
+    public function test_stock_available_is_computed_from_qty_minus_reserved(): void
+    {
+        Http::fake([
+            'erp.test/stock*' => Http::response(['items' => [[
+                'productId' => 'G-1', 'warehouseId' => 'W-1', 'qty' => 6.0, 'reserved' => 1.5,
+                'incoming' => 0, 'outgoing' => 0, 'avgCost' => 40.0, 'version' => 12,
+            ]], 200]),
+        ]);
+
+        $rows = $this->client()->stock();
+
+        $this->assertSame(4.5, $rows[0]['available']);
+        $this->assertSame(6.0, $rows[0]['quantity']);
+        $this->assertSame(1.5, $rows[0]['reserved']);
+        $this->assertSame(12, $rows[0]['version']);
+    }
+
+    public function test_a_dead_connection_is_retryable_not_a_rejection(): void
+    {
+        Http::fake(fn () => throw new ConnectionException('timeout'));
+
+        $this->expectException(ErpUnavailableException::class);
+
+        $this->client()->createOrder($this->payload(), 'KEY-9');
     }
 }

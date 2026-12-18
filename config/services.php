@@ -24,6 +24,9 @@ return [
         'reservation_mode' => env('ERP_RESERVATION_MODE', 'at_confirm'),
         // /confirm locks the warehouse's stock rows; it needs more room than a read.
         'confirm_timeout' => env('ERP_CONFIRM_TIMEOUT', 20),
+        // 'draft_confirm' today (draft then /confirm). The ERP is adding an atomic
+        // /confirm-now endpoint; switching to 'confirm_now' makes it one call.
+        'order_mode' => env('ERP_ORDER_MODE', 'draft_confirm'),
     ],
 
     'postmark' => [

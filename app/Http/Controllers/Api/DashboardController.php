@@ -23,6 +23,8 @@ class DashboardController extends Controller
                 'today' => Order::query()->whereDate('created_at', today())->count(),
                 'new' => Order::query()->where('status', 'new')->count(),
                 'revenue_today' => (float) Order::query()->whereDate('created_at', today())->where('status', '!=', 'cancelled')->sum('total'),
+                'pending_sync' => Order::query()->where('sync_state', 'pending_sync')->count(),
+                'needs_review' => Order::query()->where('sync_state', 'needs_review')->count(),
             ],
             'products' => Product::query()->where('is_active', true)->count(),
             'demo' => \App\Models\Setting::get('demo_mode') === '1',

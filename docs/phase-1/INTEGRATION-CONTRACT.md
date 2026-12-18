@@ -264,3 +264,56 @@ ERP_COMPANY_NAME=<اسم الشركة للتحقق والعرض>
 - **مفيش multi-tenancy في الستور.** تنصيبة = شركة. عميل تاني = تنصيبة تانية (سيرفر وقاعدة ومفاتيح).
 - **أكتر من ستور على نفس التنصيبة:** مسموح مستقبلًا؛ كل ستور تنصيبته وإعداداته، والـERP بيفرز بالـAPI key.
 - **حماية مطلوبة قبل التشغيل الحقيقي:** الستور يخزّن هوية الـERP (`company id/name` من `/summary`) أول اتصال ناجح، ويرفض المزامنة لو الهوية اتغيرت (حماية من الربط الغلط أو استرجاع نسخة شركة على تنصيبة تانية).
+
+---
+
+# الشكل الحقيقي للـJSON (١٨/١٢/٢٠٢٦)
+
+كل حاجة **camelCase**. مفيش `snake_case` في أي رد.
+
+## إنشاء أوردر — `POST /sales-orders` → 201
+```json
+{"id":"<uuid>","no":"SO-261218-313BFD","total":150,"status":"Draft"}
+```
+**المعرّف هو `id`.** `no` رقم مقروء للعرض مش مفتاح.
+
+## تأكيد — `POST /sales-orders/{id}/confirm` → 200
+```json
+{"id":"<uuid>","no":"SO-261218-313BFD","status":"Confirmed","total":50.0000,"cogsTotal":0.0000}
+```
+هنا الحجز/الخصم الذرّي + فحص الائتمان + فحص المتاح. **مفيش حقول فاتورة في الرد** — الفاتورة بتتعمل في الـERP (ADR-002)، والستور مابيخترعهاش.
+
+## رفض → 422
+```json
+{"error":"Insufficient available stock to reserve"}
+```
+**حقل واحد `error`، مفيش `code`، والرسالة إنجليزي للمخزون وعربي للائتمان → مفيش تفريق برمجي.**
+
+**الحل المؤقت:** `code` لو موجود بيغلب، وإلا مطابقة نص (`stock`/`reserve`/`available` → `out_of_stock` · `credit`/`ائتمان`/`رصيد`/`مديون` → `credit_limit` · غير كده `rejected`)، **والنص الخام بيتسجل في `integration_logs.error`**. الكود فيه `TODO` واضح إن ده مؤقت ويتشال لما `code` يوصل.
+
+## لسه بيعالج → 409
+رسالة `error` عادية، مفيش حقل حالة. معناها **إعادة محاولة**، مش رفض.
+
+## إعادة التشغيل
+الهيدر **`Idempotent-Replay: true`** (مش `Idempotency-Replayed`). بيتسجل `replayed=true` في `integration_logs`.
+
+## أسعار التاجر — `GET /customers/{id}/prices`
+```json
+[{"productId":"<guid>","price":125.0}]
+```
+**الأسعار الخاصة بس.** `[]` معناها «مفيش أسعار خاصة»، **مش «مفيش سعر»**. الدمج في المحوّل: سعر العميل ← `wholesalePrice` ← `sellPrice` من `GET /products`. لو الصنف مش موجود خالص، بنرجّع `source: missing` وسعر `null` — **مش صفر**.
+
+## المخزون — `GET /stock`
+```json
+{"productId":"…","warehouseId":"…","qty":6.0,"avgCost":40.0,"supplierId":"…",
+ "piecesPerCarton":null,"packUom":null,"reserved":0,"incoming":0,"outgoing":0}
+```
+**مفيش `available`:** المتاح = `qty − reserved`، بنحسبه إحنا. `version` بيتقرأ لو موجود.
+
+## الربط بالأصناف
+الـERP بيستخدم GUID، والستور عنده ids رقمية → **`products.erp_product_id`** هو الربط (unique)، والطلب بيبعت `productId` بالـGUID.
+
+## قادم من الـERP (الستور مستعد له)
+- `code` جنب `error` → مطابقة النص تتشال.
+- `confirm-now` ذرّي → `ERP_ORDER_MODE=confirm_now` بيحوّل المسار لنداء واحد.
+- `Version` على المخزون → `stock.erp_version` للكشف عن القِدَم بس (ADR-004).
