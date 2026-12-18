@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\CheckoutService;
 use App\Services\OrderService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -56,7 +57,7 @@ class StorefrontController extends Controller
     }
 
     /** A customer places an order from the store. Same engine as the dashboard. */
-    public function order(Request $request, OrderService $orders)
+    public function order(Request $request, CheckoutService $checkout)
     {
         $data = $request->validate([
             'customer_name' => ['required', 'string', 'max:255'],
@@ -74,20 +75,61 @@ class StorefrontController extends Controller
         $data['channel'] = 'online';
         $data['payment_method'] = $data['payment_method'] ?? 'cash';
 
-        $order = $orders->create($data);
+        $result = $checkout->place($data, $request->user());
 
         return response()->json([
+            'message' => $result['message'],
+            'sync_state' => $result['state'],
             'order' => [
-                'number' => $order->number,
-                'total' => $order->total,
-                'status' => $order->status,
-                'items' => $order->items->map(fn ($item) => [
+                'number' => $result['order']->number,
+                'external_id' => $result['order']->external_id,
+                'total' => $result['order']->total,
+                'status' => $result['order']->status,
+                'sync_state' => $result['order']->sync_state,
+                'invoice' => $result['order']->invoice_number ? [
+                    'number' => $result['order']->invoice_number,
+                    'status' => $result['order']->invoice_status,
+                    'url' => $result['order']->invoice_url,
+                ] : null,
+                'items' => $result['order']->items->map(fn ($item) => [
                     'name' => $item->name_snapshot,
                     'quantity_base' => $item->quantity_base,
                     'line_total' => $item->line_total,
                 ]),
             ],
-        ], 201);
+        ], $result['http']);
+    }
+
+    /** متابعة الطلب للعميل برقم الأوردر ورقم الموبايل، ومعاه الفاتورة لو الـERP أصدرها. */
+    public function track(Request $request, string $number)
+    {
+        $order = \App\Models\Order::query()
+            ->with('items')
+            ->where('number', $number)
+            ->where('phone', $request->string('phone'))
+            ->first();
+
+        abort_if(! $order, 404, 'مفيش أوردر بالرقم ده على الموبايل ده.');
+
+        return response()->json([
+            'order' => [
+                'number' => $order->number,
+                'status' => $order->status,
+                'sync_state' => $order->sync_state,
+                'total' => (float) $order->total,
+                'placed_at' => $order->created_at?->toIso8601String(),
+                'items' => $order->items->map(fn ($item) => [
+                    'name' => $item->name_snapshot,
+                    'quantity_base' => (float) $item->quantity_base,
+                    'line_total' => (float) $item->line_total,
+                ]),
+                'invoice' => $order->invoice_number ? [
+                    'number' => $order->invoice_number,
+                    'status' => $order->invoice_status,
+                    'url' => $order->invoice_url,
+                ] : null,
+            ],
+        ]);
     }
 
     private function present(Product $product, bool $withOptions = false): array
