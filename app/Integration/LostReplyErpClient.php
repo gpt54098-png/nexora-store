@@ -41,10 +41,6 @@ final class LostReplyErpClient implements ErpClient
         return $this->inner->createCustomer($payload, $idempotencyKey);
     }
 
-    public function findCustomerByPhone(string $phone): ?array
-    {
-        return $this->inner->findCustomerByPhone($phone);
-    }
 
     public function trader(string $erpCustomerId): array
     {

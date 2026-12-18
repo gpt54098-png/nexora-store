@@ -39,12 +39,9 @@ class HttpErpClient implements ErpClient
         private readonly string $orderMode = 'draft_confirm',
         // Every order must name the warehouse it ships from; the ERP has no default.
         private readonly ?string $warehouseId = null,
-        // Customer auto-provisioning paths. UNVERIFIED: the ERP has not confirmed that
-        // a customer-create endpoint exists or what it is called, so these are config
-        // values (ERP_CUSTOMER_CREATE_PATH / ERP_CUSTOMER_BY_PHONE_PATH) rather than
-        // hard-coded guesses, and provisioning stays off until it answers.
+        // Verified against the ERP: POST /customers exists. Kept configurable so a path
+        // change needs no code change. (The ERP has no customer search at all.)
         private readonly string $customerCreatePath = '/customers',
-        private readonly string $customerByPhonePath = '/customers/by-phone/{phone}',
     ) {}
 
     public static function fromConfig(): self
@@ -58,7 +55,6 @@ class HttpErpClient implements ErpClient
             (string) config('services.erp.order_mode', 'draft_confirm'),
             config('services.erp.warehouse_id'),
             (string) config('services.erp.customer_create_path', '/customers'),
-            (string) config('services.erp.customer_by_phone_path', '/customers/by-phone/{phone}'),
         );
     }
 
@@ -92,9 +88,22 @@ class HttpErpClient implements ErpClient
         // The ERP is adding an atomic create+confirm endpoint. Until it is live the
         // default stays draft → confirm; the switch is one config value, no code change.
         if ($this->orderMode === 'confirm_now') {
-            $result = $this->send('POST', '/sales-orders/confirm-now', $body, $idempotencyKey, $this->confirmTimeout);
+            try {
+                $result = $this->send('POST', '/sales-orders/confirm-now', $body, $idempotencyKey, $this->confirmTimeout);
 
-            return $this->result($result, $payload);
+                return $this->result($result, $payload);
+            } catch (ErpRejectedException $e) {
+                // Same rule as the draft path: a conflict means the order already exists.
+                if ($e->reason === 'conflict') {
+                    $existing = $this->findOrder((string) ($payload['external_id'] ?? ''));
+
+                    if ($existing) {
+                        return $existing;
+                    }
+                }
+
+                throw $e;
+            }
         }
 
         // 1) Draft: the ERP records the order, reserves nothing.
@@ -197,52 +206,24 @@ class HttpErpClient implements ErpClient
      */
     public function createCustomer(array $payload, string $idempotencyKey): array
     {
-        $phone = (string) ($payload['phone'] ?? '');
+        // Verified against the ERP: POST /customers takes the full customer card and
+        // answers 201 with that card — the id is a field on it. There is no phone search
+        // and no duplicate-phone rule, so our stored Guid is the only de-duplication.
+        $body = $this->send('POST', $this->customerCreatePath, [
+            'name' => $payload['name'] ?? null,
+            'phone' => (string) ($payload['phone'] ?? ''),
+            'creditLimit' => (float) ($payload['credit_limit'] ?? 0),
+            'zoneId' => $payload['zone_id'] ?? null,
+            'address' => $payload['address'] ?? null,
+        ], $idempotencyKey);
 
-        try {
-            $body = $this->send('POST', $this->customerCreatePath, [
-                'name' => $payload['name'] ?? null,
-                'phone' => $phone,
-            ], $idempotencyKey);
+        $id = (string) ($body['id'] ?? $body['customerId'] ?? $body['customer']['id'] ?? '');
 
-            $id = (string) ($body['id'] ?? $body['customerId'] ?? '');
-
-            if ($id === '') {
-                throw new ErpRejectedException('validation', 'الـERP رجّع عميل من غير id.');
-            }
-
-            return ['erp_customer_id' => $id, 'name' => (string) ($body['name'] ?? ($payload['name'] ?? ''))];
-        } catch (ErpRejectedException $e) {
-            if ($e->reason !== 'conflict') {
-                throw $e;
-            }
-
-            $existing = $this->findCustomerByPhone($phone);
-
-            if (! $existing) {
-                throw $e;
-            }
-
-            return $existing;
-        }
-    }
-
-    public function findCustomerByPhone(string $phone): ?array
-    {
-        $body = $this->send(
-            'GET',
-            str_replace('{phone}', rawurlencode($phone), $this->customerByPhonePath),
-            [],
-            null,
-            $this->timeout,
-            false,
-        );
-
-        if (! is_array($body) || empty($body['id'])) {
-            return null;
+        if ($id === '') {
+            throw new ErpRejectedException('validation', 'الـERP رجّع عميل من غير id.');
         }
 
-        return ['erp_customer_id' => (string) $body['id'], 'name' => (string) ($body['name'] ?? '')];
+        return ['erp_customer_id' => $id, 'name' => (string) ($body['name'] ?? ($payload['name'] ?? ''))];
     }
 
     public function trader(string $erpCustomerId): array

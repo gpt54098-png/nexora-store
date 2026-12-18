@@ -61,3 +61,47 @@ php artisan nexora:verify-erp \
 
 `tests/Feature/Integration/VerifyErpCommandTest.php` runs the same three checks against
 a stateful fake ERP, so the harness itself is tested on every build.
+
+## Result — the gate passed (١٨/١٢/٢٠٢٦)
+
+Run by the ERP-side agent against the real ERP, from a fresh clone of
+`design/premium-commerce`, using `nexora:verify-erp`. Both order paths were run.
+
+| | `draft_confirm` | `confirm_now` |
+| --- | --- | --- |
+| 1. confirmation end to end | pass — 201, stock moved exactly 2 | **pass** — one order at 201, stock moved exactly 2 |
+| 2. insufficient stock | pass — refusal, stock untouched, no order | **pass** — `rejected_out_of_stock` / 409, stock untouched, no order |
+| 3. retry after a lost reply | pass — same ERP order id, one order per external ref, deduction 2 not 4 | **pass** — same ERP order id, one order per external ref, deduction 2 not 4 |
+| exit code | 0 | 0 |
+
+Evidence held by the ERP-side agent: the verifier's stdout for both runs, which carries
+the store order number, the `external_id`, the ERP order id and the ERP's `available`
+before and after each case. Those ids are not reproduced here — a pass written from a
+summary is weaker than one that can be traced to the run's own output, so the stdout is
+the record. Ask for it if the file needs the ids inline.
+
+## What the gate changed in the store
+
+The first run failed, and every failure was on the store's side:
+
+1. The order payload did not match the ERP's contract (`externalRef`/`lines`/`qty`, and
+   `price` is the **unit** price, not the line total).
+2. Every non-2xx was mapped to "ERP unavailable", so a hard validation refusal was parked
+   at `pending_sync` and retried forever. Refusals are now terminal and visible.
+3. `customerId` is required and the ERP has no walk-in customer; a guest is provisioned as
+   an ERP customer at first checkout, keyed on the phone number, with the trader row
+   locked so two simultaneous checkouts cannot create two customers.
+
+## Flags — deliberately still off
+
+Read live on ١٨/١٢/٢٠٢٦ (`config('services.erp')`, not the config file):
+
+```
+erp_enabled: false   base_url: null   order_mode: draft_confirm
+customer_provisioning: false   warehouse_id: null
+```
+
+The gate is open, but the store has no production ERP endpoint configured at all. A flag
+pointing at nothing proves nothing, so `confirm_now` and `ERP_CUSTOMER_PROVISIONING` stay
+off until a real endpoint exists; then both are flipped deliberately and the live values
+are read back the same way they were read here.

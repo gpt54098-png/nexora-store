@@ -127,7 +127,7 @@ final class CheckoutService
      */
     private function bindErpCustomer(array $payload, ?Trader $trader, ?User $user): Trader
     {
-        $phone = (string) ($payload['phone'] ?? '');
+        $phone = trim((string) ($payload['phone'] ?? ''));
         $name = (string) ($payload['customer_name'] ?? '');
 
         if (! config('services.erp.customer_provisioning')) {
@@ -138,44 +138,60 @@ final class CheckoutService
             throw new BusinessException('محتاج رقم موبايل عشان نربط حسابك بنظام الحسابات.');
         }
 
-        $bound = Trader::query()->where('phone', $phone)->whereNotNull('erp_customer_id')->first();
+        // The ERP has no duplicate-phone rule: send the same phone twice and it creates two
+        // customers. Our stored Guid is the only de-duplication, so the phone row is the
+        // single point of serialisation — the transaction and the unique index on
+        // traders.phone mean two simultaneous guest checkouts cannot both provision.
+        return DB::transaction(function () use ($phone, $name, $payload, $trader, $user) {
+            $row = Trader::query()->where('phone', $phone)->lockForUpdate()->first();
 
-        if ($bound) {
-            return $bound;
-        }
+            if ($row?->erp_customer_id) {
+                return $row;
+            }
 
-        try {
-            $existing = $this->erp->findCustomerByPhone($phone);
-            $customer = $existing ?? $this->erp->createCustomer(
-                ['name' => $name, 'phone' => $phone],
-                'customer:'.sha1($phone),
-            );
-        } catch (ErpUnavailableException|ErpRejectedException $e) {
-            Log::warning('ERP customer provisioning failed for '.$phone.': '.$e->getMessage());
+            // The row exists before the ERP is called: whoever gets here first owns it, and
+            // the second transaction waits on this row instead of creating a customer.
+            $row = $row ?? Trader::create([
+                'name' => $name ?: 'عميل',
+                'phone' => $phone,
+                'is_active' => true,
+                'user_id' => $user?->id,
+            ]);
 
-            // Loud, before anything is charged or created: no customer, no order.
-            throw new BusinessException('مش قادرين نجهّز حسابك في نظام الحسابات دلوقتي — جرّب تاني بعد شوية أو كلّمنا.');
-        }
+            if ($trader && $trader->id !== $row->id) {
+                $row->user_id = $row->user_id ?: $trader->user_id;
+            }
 
-        $erpCustomerId = $customer['erp_customer_id'] ?? null;
+            try {
+                $customer = $this->erp->createCustomer([
+                    'name' => $name ?: $row->name,
+                    'phone' => $phone,
+                    'credit_limit' => 0,
+                    'address' => $payload['address'] ?? null,
+                ], 'customer:'.sha1($phone));
+            } catch (ErpUnavailableException|ErpRejectedException $e) {
+                Log::warning('ERP customer provisioning failed for '.$phone.': '.$e->getMessage());
 
-        if (! $erpCustomerId) {
-            throw new BusinessException('نظام الحسابات مارجّعش رقم عميل — الأوردر ماتمّش.');
-        }
+                // Loud, before anything is charged or created: no customer, no order.
+                throw new BusinessException('مش قادرين نجهّز حسابك في نظام الحسابات دلوقتي — جرّب تاني بعد شوية أو كلّمنا.');
+            }
 
-        $trader = $trader
-            ?? Trader::query()->where('phone', $phone)->first()
-            ?? new Trader(['name' => $name ?: 'عميل', 'phone' => $phone, 'is_active' => true]);
+            $erpCustomerId = $customer['erp_customer_id'] ?? null;
 
-        $trader->erp_customer_id = $erpCustomerId;
+            if (! $erpCustomerId) {
+                throw new BusinessException('نظام الحسابات مارجّعش رقم عميل — الأوردر ماتمّش.');
+            }
 
-        if ($user && ! $trader->user_id) {
-            $trader->user_id = $user->id;
-        }
+            $row->erp_customer_id = $erpCustomerId;
 
-        $trader->save();
+            if ($user && ! $row->user_id) {
+                $row->user_id = $user->id;
+            }
 
-        return $trader;
+            $row->save();
+
+            return $row;
+        }, 3);
     }
 
     /** Send (or re-send) a pending order to the ERP. Safe to call twice. */

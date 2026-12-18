@@ -40,6 +40,40 @@ class VerifyErpCommandTest extends TestCase
                     : Http::response(['error' => 'Customer not found', 'code' => 'not_found'], 404);
             }
 
+            if ($request->method() === 'POST' && str_ends_with($url, '/sales-orders/confirm-now')) {
+                // The atomic path: create + reserve + confirm in one call.
+                $body = $request->data();
+                $external = (string) ($body['externalRef'] ?? '');
+                $qty = 0.0;
+
+                foreach ($body['lines'] ?? [] as $line) {
+                    $qty += (float) ($line['qty'] ?? 0);
+                }
+
+                if (isset($this->erp->orders[$external])) {
+                    $order = $this->erp->orders[$external];
+
+                    return Http::response(['id' => $order['id'], 'no' => $order['no'], 'status' => $order['status'], 'total' => $order['total']], 200, ['Idempotent-Replay' => 'true']);
+                }
+
+                if ($this->erp->qty < $qty) {
+                    return Http::response(['error' => 'Insufficient available stock to reserve', 'code' => 'out_of_stock'], 422);
+                }
+
+                $this->erp->qty -= $qty;
+                $this->erp->seq++;
+                $order = [
+                    'id' => '00000000-0000-0000-0000-00000000000'.$this->erp->seq,
+                    'no' => 'SO-NOW-'.$this->erp->seq,
+                    'status' => 'Confirmed',
+                    'qty' => $qty,
+                    'total' => 100,
+                ];
+                $this->erp->orders[$external] = $order;
+
+                return Http::response(['id' => $order['id'], 'no' => $order['no'], 'status' => 'Confirmed', 'total' => 100], 201);
+            }
+
             if ($request->method() === 'POST' && str_ends_with($url, '/customers')) {
                 $body = $request->data();
                 $phone = (string) ($body['phone'] ?? '');
@@ -212,6 +246,35 @@ class VerifyErpCommandTest extends TestCase
             ->assertExitCode(0);
 
         $this->assertCount(1, $this->erp->customers, 'عميل ERP واحد للزائر، مش واحد لكل محاولة');
+        $this->assertSame(6.0, $this->erp->qty);
+    }
+
+    public function test_the_gate_also_passes_in_confirm_now_mode(): void
+    {
+        // المسار الذري مختلف تمامًا: مفيش draft، الـERP بيخصم ويأكد في نداء واحد.
+        config()->set('services.erp.enabled', true);
+
+        $product = Product::create([
+            'name' => 'شيكولاتة تحقق',
+            'sale_mode' => 'piece',
+            'retail_price' => 100,
+            'erp_product_id' => 'G-1',
+        ]);
+        app(StockService::class)->setAbsolute($product, 10, 'opening');
+
+        $this->artisan('nexora:verify-erp', [
+            '--base-url' => 'https://erp.test',
+            '--api-key' => 'test-key',
+            '--product' => 'G-1',
+            '--warehouse' => 'W1',
+            '--guest-phone' => '01099997777',
+            '--mode' => 'confirm_now',
+            '--qty' => '2',
+        ])
+            ->expectsOutputToContain('mode: confirm_now')
+            ->expectsOutputToContain('النتيجة: التلاتة نجحوا')
+            ->assertExitCode(0);
+
         $this->assertSame(6.0, $this->erp->qty);
     }
 

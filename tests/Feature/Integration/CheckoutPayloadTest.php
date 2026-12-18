@@ -60,10 +60,6 @@ class CheckoutPayloadTest extends TestCase
                 return ['erp_customer_id' => 'CUST-1', 'name' => (string) ($payload['name'] ?? '')];
             }
 
-            public function findCustomerByPhone(string $phone): ?array
-            {
-                return null;
-            }
 
             public function trader(string $erpCustomerId): array
             {

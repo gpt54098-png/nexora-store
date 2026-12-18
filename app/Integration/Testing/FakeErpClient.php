@@ -121,16 +121,6 @@ class FakeErpClient implements ErpClient
         return ['erp_customer_id' => $customer['erp_customer_id'], 'name' => $customer['name']];
     }
 
-    public function findCustomerByPhone(string $phone): ?array
-    {
-        $this->guard();
-
-        $customer = $this->customers[$phone] ?? null;
-
-        return $customer
-            ? ['erp_customer_id' => $customer['erp_customer_id'], 'name' => $customer['name']]
-            : null;
-    }
 
     public function trader(string $erpCustomerId): array
     {

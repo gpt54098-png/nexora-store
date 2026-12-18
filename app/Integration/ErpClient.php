@@ -47,8 +47,6 @@ interface ErpClient
      */
     public function createCustomer(array $payload, string $idempotencyKey): array;
 
-    /** The ERP customer that owns this phone number, or null when the ERP has none. */
-    public function findCustomerByPhone(string $phone): ?array;
 
     /** @return array{erp_customer_id:string,name:string,credit_limit:float,balance:float} */
     public function trader(string $erpCustomerId): array;

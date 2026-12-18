@@ -122,6 +122,26 @@ class CheckoutSyncTest extends TestCase
         $this->assertSame(2, Order::query()->where('sync_state', 'confirmed')->count());
     }
 
+    public function test_an_existing_unbound_trader_for_that_phone_is_reused_not_duplicated(): void
+    {
+        // الصف موجود بالرقم من غير Guid (طلب سابق، أو خسارة سباق): بيتبنّى، مش بيتكرر.
+        config()->set('services.erp.customer_provisioning', true);
+        auth()->forgetGuards();
+
+        $existing = Trader::create(['name' => 'تاجر قديم', 'phone' => '01444444444', 'is_active' => true]);
+        $product = $this->product(10);
+
+        $this->postJson('/api/store/orders', [
+            'customer_name' => 'تاجر قديم',
+            'phone' => '01444444444',
+            'items' => [['product_id' => $product->id, 'unit' => 'piece', 'quantity' => 1]],
+        ])->assertStatus(201);
+
+        $this->assertSame(1, Trader::query()->where('phone', '01444444444')->count(), 'مفيش تاجر تاني بنفس الرقم');
+        $this->assertSame('CUST-0001', $existing->fresh()->erp_customer_id);
+        $this->assertSame(1, count($this->erp->customers));
+    }
+
     public function test_when_customer_creation_fails_no_order_is_placed(): void
     {
         config()->set('services.erp.customer_provisioning', true);
