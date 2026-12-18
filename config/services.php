@@ -19,6 +19,11 @@ return [
         'base_url' => env('ERP_BASE_URL'),
         'api_key' => env('ERP_API_KEY'),
         'timeout' => env('ERP_TIMEOUT', 8),
+        // The ERP confirms (and reserves) on /confirm. 'separate' is kept for the
+        // case Bilal decides a standalone reservation API should exist.
+        'reservation_mode' => env('ERP_RESERVATION_MODE', 'at_confirm'),
+        // /confirm locks the warehouse's stock rows; it needs more room than a read.
+        'confirm_timeout' => env('ERP_CONFIRM_TIMEOUT', 20),
     ],
 
     'postmark' => [

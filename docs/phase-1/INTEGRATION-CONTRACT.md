@@ -208,3 +208,41 @@ GET /v1/traders/{erp_customer_id}
 | `credit_limit` | «محتاج تحصيل قبل أوردر جديد» | `rejected_credit` |
 | `validation` | «في مشكلة في بيانات الطلب» | `failed_needs_review` |
 | `5xx`/timeout | «استلمنا طلبك — بانتظار تأكيد المخزن» | `pending_sync` |
+
+---
+
+# الواقع من جرد الـERP (١٨/١٢/٢٠٢٦) — والعقد المطابق
+
+الـERP **ASP.NET Core (.NET 10) Minimal APIs** + React + **PostgreSQL**، ٣٥٣ endpoint كلها JSON. مش Laravel، فمفيش أي افتراض مشترك غير JSON + HTTP.
+
+## المسارات الحقيقية
+
+| الحاجة | Endpoint الـERP | ملاحظة |
+| --- | --- | --- |
+| كتالوج | `GET /products` · `GET /catalog` | |
+| مخزون | `GET /stock` | صنف × مخزن + محجوز/وارد/صادر |
+| أسعار التاجر | `GET /customers/{id}/prices` | السعر الفعلي بعد عميل ← قايمة ← جملة/تجزئة |
+| رصيد/كشف | `GET /customers/{id}/balance` · `/statement` · `/summary` | |
+| أوردر | `POST /sales-orders` | **Draft من غير حجز** |
+| تأكيد وحجز | `POST /sales-orders/{id}/confirm` | `FOR UPDATE` على صفوف مخزون المخزن + فحص ائتمان + فحص متاح |
+| فاتورة | `POST /sales-invoices` | |
+
+## اللي اتغير في فهمنا
+
+1. **الحجز مش endpoint مستقل.** مفيش «احجز سلة». الحجز بيحصل على `/confirm`. فمسار الستور بقى: **`POST /sales-orders` (draft) ثم `/confirm` في نفس العملية**، و`reserve()` بترجع `deferred_to_confirm` ومابتعملش أي نداء. (`ERP_RESERVATION_MODE=separate` يفتح المسار التاني لو بلال قرر يضيف API حجز.)
+2. **الـ`Idempotency-Key` على POST بس**، ومخزّن مع الرد كامل، وبيتعاد مع هيدر `Idempotency-Replayed`. **نفس المفتاح بجسم مختلف = 422.** طلب لسه شغال = **409 ومش بيتعاد عندهم** → عندنا 409 معناها «لسه بيعالج» وبتتحول لإعادة محاولة، مش رفض.
+3. **مفيش webhooks** → `nexora:sync-orders` بالـpolling، ومكتوبة بحيث تتبدل لـwebhook بعدين.
+4. **مفيش `stock_version`** → بنخزن `fetched_at` مع كل نسخة مخزون، والكشف إن النسخة قديمة بيبقى على أساسه. (بلال بيتناقش معاهم على عمود `Version`.)
+5. **`/confirm` بيقفل كل صفوف مخزون المخزن** مش صف الصنف → تحت حمل حقيقي فيه صفوف انتظار. عشان كده:
+   - `/confirm` ليه **timeout مستقل** (`ERP_CONFIRM_TIMEOUT=20` بدل ٨ للقراءات).
+   - **زمن الاستجابة بيتسجل** في `integration_logs.duration_ms` لكل نداء، وده الرقم اللي بنراقبه.
+   - إعادة المحاولة بنفس المفتاح، فالانتظار مش بيعمل أوردر مكرر.
+
+## الافتراضات اللي لسه محتاجة تأكيد (أسماء الحقول)
+
+المحوّل `HttpErpClient` بيقرأ بأكتر من اسم (`id`/`orderId`، `creditLimit`/`credit_limit`، `invoice`/`invoiceNumber`/`invoiceUrl`) لحد ما نشوف رد حقيقي. **أول ما يبقى فيه رد JSON واحد من `/sales-orders` و`/confirm` و`/customers/{id}/prices`، بنثبّت الأسماء ونشيل الاحتياط.**
+
+## الحالة
+
+- `ERP_ENABLED=false` — الستور شغال مستقل زي ما هو، والـ٣٨ اختبار ناجحين.
+- لما يتفعّل: draft → confirm → فاتورة، وإعادة المحاولة بنفس `external_id`.

@@ -11,8 +11,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // The ERP adapter is swapped for a fake in tests and for an HTTP client later.
-        $this->app->bind(\App\Integration\ErpClient::class, \App\Integration\NullErpClient::class);
+        // Standalone shop by default; the HTTP adapter is used only when an ERP is configured.
+        $this->app->bind(\App\Integration\ErpClient::class, function () {
+            return config('services.erp.enabled')
+                ? \App\Integration\Http\HttpErpClient::fromConfig()
+                : new \App\Integration\NullErpClient;
+        });
         //
     }
 
