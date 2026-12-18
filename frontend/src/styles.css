@@ -257,3 +257,18 @@ tbody tr:hover { background: #fbfdff; }
 }
 .qty-box input { border: 0; outline: none; width: 64px; font-size: 14px; text-align: left; background: transparent; }
 .qty-unit { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+.trader-bar { display: flex; align-items: center; gap: 12px; }
+.qty-hint { font-size: 11px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .brand-tagline { display: none; }
+  /* The confirm button and the total live in a fixed bar, so the header stays clean. */
+  .store { padding-bottom: 88px; }
+  .trader-bar {
+    position: fixed; bottom: 0; right: 0; left: 0; z-index: 30;
+    background: #fff; border-top: 1px solid var(--line); padding: 10px 14px;
+    justify-content: space-between; box-shadow: 0 -2px 12px rgba(16, 24, 40, 0.08);
+  }
+  .trader-bar .btn { flex: 1 1 auto; }
+}

@@ -64,6 +64,13 @@ export default function TraderPortal() {
     }
   }
 
+  /** How much this trader can actually order: stock, expressed in the unit they type in. */
+  function maxFor(product: any): number {
+    const available = Number(product.available ?? 0);
+    const inKilos = product.unit === 'kilo' ? available / 1000 : available;
+    return Math.max(0, Math.floor(inKilos * 1000) / 1000);
+  }
+
   if (!me) return <div className="spinner">جارٍ التحميل…</div>;
 
   const cartCount = Object.values(cart).reduce((sum, quantity) => sum + (quantity || 0), 0);
@@ -79,10 +86,10 @@ export default function TraderPortal() {
           <div className="brand-mark">N</div>
           <div>
             <div style={{ fontWeight: 700 }}>{me.company_name || me.name}</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>حساب تاجر — أسعارك أنت</div>
+            <div className="brand-tagline" style={{ fontSize: 12, color: 'var(--muted)' }}>حساب تاجر — أسعارك أنت</div>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="trader-bar">
           <div style={{ textAlign: 'left', lineHeight: 1.25 }}>
             <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>إجمالي السلة</div>
             <div style={{ fontWeight: 700, fontSize: 16 }}>{money(cartTotal)}</div>
@@ -158,16 +165,24 @@ export default function TraderPortal() {
                       <td data-label="سعر الكرتونة" className="num muted">{product.carton_price === null ? '—' : money(product.carton_price)}</td>
                       <td data-label="المتاح">{product.is_out ? <span className="chip chip-out">خلص</span> : <span className="chip chip-ok">{qty(product.available)} {product.base_unit === 'gram' ? 'جرام' : 'قطعة'}</span>}</td>
                       <td data-label="الكمية">
-                        <div className="qty-box">
-                          <input
-                            type="number"
-                            min="0"
-                            step={product.unit === 'kilo' ? '0.25' : '1'}
-                            value={cart[product.id] ?? ''}
-                            onChange={(event) => setCart({ ...cart, [product.id]: Number(event.target.value) })}
-                            disabled={product.is_out}
-                          />
-                          <span className="qty-unit">{product.unit_label}</span>
+                        <div>
+                          <div className="qty-box">
+                            <input
+                              type="number"
+                              min="0"
+                              max={maxFor(product)}
+                              step={product.unit === 'kilo' ? '0.25' : '1'}
+                              value={cart[product.id] ?? ''}
+                              onChange={(event) => {
+                                const entered = Number(event.target.value);
+                                const capped = Number.isFinite(entered) ? Math.min(entered, maxFor(product)) : 0;
+                                setCart({ ...cart, [product.id]: capped });
+                              }}
+                              disabled={product.is_out}
+                            />
+                            <span className="qty-unit">{product.unit_label}</span>
+                          </div>
+                          <div className="qty-hint">الحد {qty(maxFor(product))} {product.unit_label}</div>
                         </div>
                       </td>
                     </tr>
