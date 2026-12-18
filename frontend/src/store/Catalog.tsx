@@ -1,0 +1,158 @@
+import { useEffect, useMemo, useState } from 'react';
+import { storeApi } from './api';
+import type { Category, Product } from './types';
+import { Footer, Header, MobileTabBar, ProductCard } from './parts';
+import { IconSearch } from './icons';
+
+type Sort = 'featured' | 'price-asc' | 'price-desc';
+
+export default function Catalog() {
+  const params = new URLSearchParams(window.location.search);
+  const initialQuery = params.get('q') ?? '';
+  const initialCategory = Number(params.get('category') ?? 0) || 0;
+  const initialBrand = params.get('brand') ?? '';
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [category, setCategory] = useState(initialCategory);
+  const [brand, setBrand] = useState(initialBrand);
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [sort, setSort] = useState<Sort>('featured');
+  const [term, setTerm] = useState(initialQuery);
+
+  useEffect(() => {
+    storeApi.categories().then((result) => setCategories(result.categories)).catch(() => setCategories([]));
+  }, []);
+
+  useEffect(() => {
+    setLoading(true);
+    storeApi
+      .products({ q: term || undefined })
+      .then((result) => setProducts(result.data))
+      .catch(() => setProducts([]))
+      .finally(() => setLoading(false));
+  }, [term]);
+
+  const brands = useMemo(
+    () => Array.from(new Set(products.map((product) => product.brand).filter((value): value is string => Boolean(value)))),
+    [products],
+  );
+
+  const visible = useMemo(() => {
+    let list = products.filter((product) => {
+      if (category && product.category_id !== category) return false;
+      if (brand && product.brand !== brand) return false;
+      if (availableOnly && product.is_out) return false;
+      return true;
+    });
+
+    if (sort === 'price-asc') list = [...list].sort((a, b) => (a.retail_price ?? 0) - (b.retail_price ?? 0));
+    if (sort === 'price-desc') list = [...list].sort((a, b) => (b.retail_price ?? 0) - (a.retail_price ?? 0));
+
+    return list;
+  }, [products, category, brand, availableOnly, sort]);
+
+  return (
+    <>
+      <Header query={initialQuery} />
+
+      <div className="store-container">
+        <nav className="s-breadcrumb" aria-label="مسار">
+          <a href="/store">الرئيسية</a>
+          <span>/</span>
+          <span>الكتالوج</span>
+        </nav>
+
+        <div className="store-section-head" style={{ marginBottom: 'var(--sp-6)' }}>
+          <div>
+            <span className="store-eyebrow">الكتالوج</span>
+            <h1 style={{ fontSize: 'var(--fs-h1)' }}>كل الشوكولاتة</h1>
+            <p className="s-results-count" style={{ marginTop: 'var(--sp-2)' }}>
+              {loading ? 'بنجهّز المنتجات…' : `${visible.length} منتج`}
+            </p>
+          </div>
+        </div>
+
+        <div className="s-filters" style={{ marginBottom: 'var(--sp-6)' }}>
+          <form
+            role="search"
+            onSubmit={(event) => event.preventDefault()}
+            style={{ display: 'flex', gap: 'var(--sp-2)' }}
+          >
+            <div className="s-search" style={{ display: 'block', flex: 1, maxWidth: 560 }}>
+              <span className="s-search__icon" aria-hidden="true"><IconSearch size={18} /></span>
+              <input
+                type="search"
+                value={term}
+                onChange={(event) => setTerm(event.target.value)}
+                placeholder="اسم المنتج، كود الصنف، أو الباركود"
+                aria-label="بحث"
+              />
+            </div>
+          </form>
+
+          <div className="s-filter-row" role="group" aria-label="التصنيف">
+            <button className="s-pill" type="button" aria-pressed={category === 0} onClick={() => setCategory(0)}>
+              الكل
+            </button>
+            {categories.map((item) => (
+              <button
+                key={item.id}
+                className="s-pill"
+                type="button"
+                aria-pressed={category === item.id}
+                onClick={() => setCategory(item.id)}
+              >
+                {item.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="s-filter-row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <select className="s-select" value={brand} onChange={(event) => setBrand(event.target.value)} aria-label="البراند">
+              <option value="">كل البراندات</option>
+              {brands.map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </select>
+
+            <select className="s-select" value={sort} onChange={(event) => setSort(event.target.value as Sort)} aria-label="الترتيب">
+              <option value="featured">الترتيب: المميز أولًا</option>
+              <option value="price-asc">السعر: من الأقل</option>
+              <option value="price-desc">السعر: من الأعلى</option>
+            </select>
+
+            <button className="s-pill" type="button" aria-pressed={availableOnly} onClick={() => setAvailableOnly((value) => !value)}>
+              المتاح حاليًا
+            </button>
+          </div>
+        </div>
+
+        {!loading && visible.length === 0 && (
+          <div className="s-empty">
+            <p>مفيش منتجات مطابقة للفلاتر دي.</p>
+            <button
+              className="s-btn s-btn--ghost"
+              style={{ marginTop: 'var(--sp-4)' }}
+              type="button"
+              onClick={() => { setCategory(0); setBrand(''); setAvailableOnly(false); setTerm(''); }}
+            >
+              شيل الفلاتر
+            </button>
+          </div>
+        )}
+
+        <div className="s-grid">
+          {visible.map((product) => (
+            <ProductCard key={product.id} product={product} flag={product.is_out ? 'خلص' : product.carton?.price ? 'جملة' : undefined} />
+          ))}
+        </div>
+      </div>
+
+      <Footer />
+      <MobileTabBar />
+    </>
+  );
+}

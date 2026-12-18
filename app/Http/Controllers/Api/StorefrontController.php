@@ -140,7 +140,18 @@ class StorefrontController extends Controller
             'id' => $product->id,
             'name' => $product->name,
             'category_id' => $product->category_id,
+            'brand' => $product->brand,
             'image_path' => $product->image_path,
+            // What the customer is buying: a kilo, a piece, or a box of N pieces.
+            'package_label' => $this->packageLabel($product),
+            'box' => $product->box_quantity ? [
+                'quantity' => (float) $product->box_quantity,
+                'price' => $product->box_price === null ? null : (float) $product->box_price,
+            ] : null,
+            'carton' => $product->carton_quantity ? [
+                'quantity' => (float) $product->carton_quantity,
+                'price' => $product->carton_price === null ? null : (float) $product->carton_price,
+            ] : null,
             'sale_mode' => $product->sale_mode,
             'base_unit' => $product->base_unit,
             'retail_price' => $product->retail_price,
@@ -154,6 +165,17 @@ class StorefrontController extends Controller
         }
 
         return $payload;
+    }
+
+    private function packageLabel(Product $product): string
+    {
+        if ($product->sale_mode === 'weight') {
+            return 'بالكيلو';
+        }
+
+        $inside = (float) ($product->box_quantity ?? 0);
+
+        return $inside > 1 ? 'علبة '.rtrim(rtrim(number_format($inside, 0, '.', ''), '0')).' قطعة' : 'قطعة';
     }
 
     /** ربع / نص / كيلو / وزن حر — كل سعر محسوب على السيرفر. */
@@ -177,7 +199,13 @@ class StorefrontController extends Controller
         }
 
         if ($product->box_quantity && $product->box_price !== null) {
-            $options[] = ['unit' => 'box', 'label' => 'بوكس', 'quantity' => $product->box_quantity, 'price' => $product->box_price];
+            // "بوكس" alone says nothing; the customer needs to know what is inside.
+            $inside = (float) $product->box_quantity;
+            $label = $product->sale_mode === 'weight'
+                ? 'علبة '.rtrim(rtrim(number_format($inside, 0, '.', ''), '0')).' جرام'
+                : 'علبة '.rtrim(rtrim(number_format($inside, 0, '.', ''), '0')).' قطعة';
+
+            $options[] = ['unit' => 'box', 'label' => $label, 'quantity' => $inside, 'price' => $product->box_price];
         }
 
         return $options;

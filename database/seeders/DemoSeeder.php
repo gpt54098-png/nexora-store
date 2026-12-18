@@ -43,32 +43,66 @@ class DemoSeeder extends Seeder
 
         $stock = app(StockService::class);
 
+        // Demo chocolate catalogue. Names, brands and prices are invented for the
+        // design review; photos are free-licence stock (see docs/DEMO-ASSETS.md).
         $catalogue = [
-            ['قسم تجريبي أ', 'شيكولاتة تجريبية بالوزن', 'weight', 240, 200, 1000, 220, 5000, 1050, 3000, 800],
-            ['قسم تجريبي أ', 'شيكولاتة تجريبية بالبندق', 'weight', 320, 280, 1000, 300, 5000, 1450, 1500, 400],
-            ['قسم تجريبي ب', 'ملبس تجريبي مشكل', 'weight', 180, 150, 1000, 165, 5000, 780, 8000, 500],
-            ['قسم تجريبي ب', 'مكسرات تجريبية', 'weight', 420, 380, 1000, 400, 5000, 1900, 0, 700],
-            ['قسم تجريبي ج', 'علبة هدايا تجريبية صغيرة', 'piece', 150, 120, 1, 140, 12, 1500, 24, 5],
-            ['قسم تجريبي ج', 'علبة هدايا تجريبية كبيرة', 'piece', 300, 250, 1, 280, 6, 1500, 10, 3],
-            ['قسم تجريبي ج', 'بوكس تجريبي ٥٠٠ جرام', 'piece', 130, 110, 1, 120, 20, 2200, 12, 2],
+            ['شوكولاتة داكنة', 'شوكولاتة داكنة ٧٠٪', 'نوار كاكاو', 'weight', 480, 400, 250, 130, 5000, 1850, 12000, 2000, 'dark-70',
+                'كاكاو أحادي المنشأ، تحميص هادي، ونهاية طويلة من غير مرارة. تُقطّع من بلوك طازج كل يوم.'],
+            ['شوكولاتة داكنة', 'شوكولاتة داكنة ٨٥٪', 'نوار كاكاو', 'weight', 560, 470, 250, 150, 5000, 2150, 6000, 1500, 'dark-85',
+                'نسبة كاكاو عالية وقوام كثيف، للي بيحب الطعم الجاف والقوي.'],
+            ['شوكولاتة داكنة', 'ترافل داكن بالكاكاو', 'نوار كاكاو', 'piece', 45, 38, 12, 520, 144, 4300, 60, 20, 'truffle-dark',
+                'ترافل بقلب جاناش داكن ومغطى بمسحوق كاكاو. يُحفظ بارد ويُقدّم في درجة حرارة الغرفة.'],
+            ['شوكولاتة بالحليب', 'شوكولاتة بالحليب كلاسيك', 'ميزون بلان', 'weight', 420, 350, 250, 115, 5000, 1650, 9000, 2000, 'milk-bars',
+                'حليب كامل وكاكاو متوازن — الطعم اللي بيتذكّر منه الكبار والصغار.'],
+            ['شوكولاتة بالحليب', 'شوكولاتة بالبندق', 'ميزون بلان', 'weight', 520, 440, 250, 145, 5000, 2000, 4500, 1500, 'hazelnut',
+                'بندق محمّص كامل داخل شوكولاتة بالحليب، قرمشة واضحة مع كل قضمة.'],
+            ['شوكولاتة بالحليب', 'شوكولاتة بالتوت الأحمر', 'ميزون بلان', 'piece', 55, 46, 9, 450, 0, null, 40, 12, 'strawberry',
+                'توت أحمر مجفف داخل شوكولاتة داكنة — حموضة خفيفة تكسر حلاوة الشوكولاتة.'],
+            ['هدايا وعلب', 'علبة هدايا خشب فاخرة', 'كاكاو هاوس', 'piece', 950, 820, 1, 950, 6, 4700, 12, 4, 'gift-wood',
+                'علبة خشب بإغلاق مغناطيسي، ٢٤ قطعة مشكلة، ومعاها كارت إهداء بخط اليد.'],
+            ['هدايا وعلب', 'علبة برالين مشكل ٢٤ قطعة', 'كاكاو هاوس', 'piece', 620, 530, 1, 620, 12, 5900, 18, 6, 'praline-box',
+                '٢٤ قطعة من البرالين بحشوات البندق والكراميل والقهوة، في علبة مقسّمة.'],
+            ['هدايا وعلب', 'علبة ترافل ذهبي', 'كاكاو هاوس', 'piece', 480, 410, 1, 480, 12, 4500, 0, 5, 'truffle-gold',
+                'ترافل مغلّف بورق ذهبي — أكتر علبة بتتطلب في المناسبات.'],
+            ['خامات وطهي', 'كوفيرتير داكن ٧٠٪', 'كاكاو هاوس', 'weight', 390, 330, 500, 190, 5000, 1500, 15000, 3000, 'couverture',
+                'أقراص كوفيرتير للتقطيع والصب — تلميع ممتاز وثبات في درجة حرارة الصالون.'],
+            ['خامات وطهي', 'كاكاو خام غير محلى', 'نوار كاكاو', 'weight', 340, 290, 250, 90, 5000, 1350, 3000, 800, 'cocoa',
+                'مسحوق كاكاو طبيعي غير محلى، دهني قليلًا — للمخبوزات والمشروبات.'],
+            ['جملة وكراتين', 'كرتونة شوكولاتة مشكلة (١٢ علبة)', 'نوار كاكاو', 'piece', 4200, 3800, 1, 4200, 1, 4200, 8, 2, 'crates',
+                'كرتونة جملة فيها ١٢ علبة مشكلة — سعر الكرتونة للجملة فقط.'],
         ];
 
-        foreach ($catalogue as [$categoryName, $name, $mode, $retail, $wholesale, $boxQty, $boxPrice, $cartonQty, $cartonPrice, $opening, $threshold]) {
-            $category = Category::firstOrCreate(['name' => $categoryName], ['slug' => 'demo-'.md5($categoryName)]);
+        foreach ($catalogue as [$categoryName, $name, $brand, $mode, $retail, $wholesale, $boxQty, $boxPrice, $cartonQty, $cartonPrice, $opening, $threshold, $image, $description]) {
+            $category = Category::firstOrCreate(
+                ['name' => $categoryName],
+                [
+                    'slug' => 'demo-'.md5($categoryName),
+                    'image_path' => '/demo/'.match ($categoryName) {
+                        'شوكولاتة داكنة' => 'category-dark',
+                        'شوكولاتة بالحليب' => 'category-milk',
+                        'هدايا وعلب' => 'gift-wood',
+                        'خامات وطهي' => 'couverture',
+                        default => 'crates',
+                    }.'.jpg',
+                ],
+            );
 
             $product = Product::updateOrCreate(['name' => $name], [
                 'category_id' => $category->id,
+                'brand' => $brand,
                 'sale_mode' => $mode,
                 'retail_price' => $retail,
                 'wholesale_price' => $wholesale,
                 'box_quantity' => $boxQty,
                 'box_price' => $boxPrice,
-                'carton_quantity' => $cartonQty,
+                'carton_quantity' => $cartonQty ?: null,
                 'carton_price' => $cartonPrice,
                 'low_stock_threshold' => $threshold,
+                'image_path' => '/demo/'.$image.'.jpg',
+                'description' => $description,
             ]);
 
-            if ((float) $stock->available($product->id) === 0.0) {
+            if ((float) $stock->available($product->id) === 0.0 && $opening > 0) {
                 $stock->setAbsolute($product, (float) $opening, 'opening', null, 'بيانات تجريبية');
             }
         }
@@ -82,7 +116,7 @@ class DemoSeeder extends Seeder
 
         // One product carries a price agreed with this trader, so both price
         // sources ("سعرك الخاص" and "سعر الجملة") are visible in the demo.
-        $negotiated = Product::where('name', 'شيكولاتة تجريبية بالبندق')->first();
+        $negotiated = Product::where('name', 'شوكولاتة بالبندق')->first();
         if ($negotiated) {
             \App\Models\TraderPrice::updateOrCreate(
                 ['trader_id' => $trader->id, 'product_id' => $negotiated->id],

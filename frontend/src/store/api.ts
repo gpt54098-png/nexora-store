@@ -1,0 +1,47 @@
+import type { Category, Product } from './types';
+
+const BASE = '/api/store';
+
+async function get<T>(path: string): Promise<T> {
+  const response = await fetch(BASE + path, { headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error('مش قادر أجيب البيانات دلوقتي.');
+  return (await response.json()) as T;
+}
+
+export const storeApi = {
+  categories: () => get<{ categories: Category[] }>('/categories'),
+
+  products: (params: { q?: string; category_id?: number; per_page?: number } = {}) => {
+    const search = new URLSearchParams();
+    if (params.q) search.set('q', params.q);
+    if (params.category_id) search.set('category_id', String(params.category_id));
+    search.set('per_page', String(params.per_page ?? 60));
+    return get<{ data: Product[]; total: number }>(`/products?${search.toString()}`);
+  },
+
+  product: (id: number) => get<{ product: Product }>(`/products/${id}`),
+
+  placeOrder: async (payload: {
+    customer_name: string;
+    phone: string;
+    address?: string;
+    items: { product_id: number; unit: string; quantity: number }[];
+  }) => {
+    const response = await fetch(`${BASE}/orders`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(body?.message ?? 'مش قادر أسجّل الأوردر دلوقتي.');
+    }
+    return body as { order: { number: string; total: number }; message: string };
+  },
+};
+
+/** Product images live under Laravel's public/ for demo assets and uploads alike. */
+export function imageUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  return path;
+}

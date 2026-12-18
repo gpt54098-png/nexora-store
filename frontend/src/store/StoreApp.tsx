@@ -1,0 +1,35 @@
+import { useEffect, useState } from 'react';
+import { CartProvider } from './cart';
+import { CartDrawer } from './parts';
+import Home from './Home';
+import Catalog from './Catalog';
+import ProductPage from './ProductPage';
+
+/** /store, /store/catalog, /store/product/:id — one small router, no dependency. */
+export default function StoreApp() {
+  const [path, setPath] = useState(window.location.pathname);
+
+  // The dashboard stylesheet pins html/body to 100% height with its own scroll
+  // container; the storefront needs the window to scroll normally.
+  useEffect(() => {
+    document.body.classList.add('store-mode');
+    return () => document.body.classList.remove('store-mode');
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setPath(window.location.pathname);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const productMatch = path.match(/^\/store\/product\/(\d+)/);
+
+  return (
+    <div className="store-root">
+      <CartProvider>
+        {productMatch ? <ProductPage id={Number(productMatch[1])} /> : path.startsWith('/store/catalog') ? <Catalog /> : <Home />}
+        <CartDrawer />
+      </CartProvider>
+    </div>
+  );
+}

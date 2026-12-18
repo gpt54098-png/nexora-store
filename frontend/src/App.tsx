@@ -6,7 +6,7 @@ import Stock from './pages/Stock';
 import Products from './pages/Products';
 import Orders from './pages/Orders';
 import Import from './pages/Import';
-import Storefront from './pages/Storefront';
+import StoreApp from './store/StoreApp';
 import TraderPortal from './pages/TraderPortal';
 
 type View = 'dashboard' | 'stock' | 'products' | 'orders' | 'import';
@@ -41,7 +41,7 @@ export default function App() {
   }, []);
 
   if (window.location.pathname.startsWith('/store')) {
-    return <Storefront />;
+    return <StoreApp />;
   }
 
   if (user?.role === 'trader') {

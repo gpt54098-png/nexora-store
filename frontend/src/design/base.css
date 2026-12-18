@@ -1,0 +1,99 @@
+/* Base typography and primitives for the storefront only (.store-root scoped so
+   the dashboard theme in styles.css is untouched). */
+
+.store-root {
+  background: var(--s-bg);
+  color: var(--s-ink);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+  padding-bottom: 0;
+}
+
+.store-root *,
+.store-root *::before,
+.store-root *::after { box-sizing: border-box; }
+
+:where(.store-root) h1,
+:where(.store-root) h2,
+:where(.store-root) h3,
+:where(.store-root) h4 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-display);
+  margin: 0;
+  /* inherit so a heading on a dark surface takes that surface's colour */
+  color: inherit;
+}
+
+:where(.store-root) p { margin: 0; }
+:where(.store-root) ul { margin: 0; padding: 0; list-style: none; }
+/* :where keeps specificity at zero so component classes (buttons, links) win. */
+:where(.store-root) a { color: inherit; text-decoration: none; }
+:where(.store-root) button { font-family: inherit; cursor: pointer; }
+:where(.store-root) img { display: block; max-width: 100%; }
+:where(.store-root) input,
+:where(.store-root) select,
+:where(.store-root) textarea { font-family: inherit; font-size: inherit; color: inherit; }
+.store-root :focus-visible {
+  outline: 2px solid var(--s-gold);
+  outline-offset: 3px;
+  border-radius: var(--r-xs);
+}
+
+/* ---- layout helpers ---------------------------------------------------- */
+.store-container {
+  width: 100%;
+  max-width: var(--w-container);
+  margin-inline: auto;
+  padding-inline: var(--sp-4);
+}
+
+.store-section { padding-block: var(--sp-12); }
+.store-section--tight { padding-block: var(--sp-8); }
+
+.store-eyebrow {
+  font-family: var(--font-ui);
+  font-size: var(--fs-eyebrow);
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--s-gold-ink);
+  font-weight: 600;
+  margin-bottom: var(--sp-3);
+  display: block;
+}
+
+.store-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-8);
+}
+.store-section-head h2 { font-size: var(--fs-h2); }
+.store-section-head p { color: var(--s-ink-muted); font-size: var(--fs-sm); margin-top: var(--sp-2); }
+
+.store-link {
+  color: var(--s-ink-soft);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-bottom: 1px solid var(--s-line-strong);
+  padding-bottom: 2px;
+  transition: color var(--t-fast), border-color var(--t-fast);
+  white-space: nowrap;
+}
+.store-link:hover { color: var(--s-gold-ink); border-color: var(--s-gold); }
+
+@media (min-width: 768px) {
+  .store-container { padding-inline: var(--sp-8); }
+  .store-section { padding-block: var(--sp-16); }
+}
+
+/* The storefront scrolls the window. styles.css pins html/body to the viewport
+   height for the dashboard shell, which would trap the store in a 100vh box. */
+body.store-mode,
+body.store-mode #root { height: auto; min-height: 100%; overflow: visible; }
+html:has(body.store-mode) { height: auto; overflow: visible; }
