@@ -33,3 +33,31 @@ client stock and money, so the gate is enforced before the flag moves, not after
 
 `ERP_ORDER_MODE` default = `draft_confirm` (unchanged). See `.env.example` and
 `config/erp.php`.
+
+## How the gate is run
+
+`php artisan nexora:verify-erp` implements the three points against one real ERP and
+prints the store order number, the `external_id`, the ERP order id and the ERP's own
+`available` before and after each case. It changes no configuration.
+
+```
+php artisan nexora:verify-erp \
+  --base-url=https://<staging-erp> \
+  --api-key=<key> \
+  --product=<erp product id> \
+  [--warehouse=<id>] [--qty=1] [--mode=draft_confirm|confirm_now] [--json]
+```
+
+- It refuses to run without a base URL and key, and refuses a product that has no
+  `erp_product_id` or less stock than the check needs.
+- Point 2 passes only when the store order is cancelled, the ERP holds no confirmed
+  order for that `external_id`, and the ERP's `available` did not move.
+- Point 3 reproduces a lost reply: the ERP creates and confirms the order, the reply
+  never reaches the store, then the store's own retry path runs. It passes only when
+  the store keeps one order, the ERP order id is the same one, and stock moved once.
+- The orders it creates are labelled `VERIFY-ERP — …` in the customer name and the
+  notes, so they are easy to find and cancel in the ERP.
+- Exit code 0 = all three passed; anything else = do not turn on `confirm_now`.
+
+`tests/Feature/Integration/VerifyErpCommandTest.php` runs the same three checks against
+a stateful fake ERP, so the harness itself is tested on every build.

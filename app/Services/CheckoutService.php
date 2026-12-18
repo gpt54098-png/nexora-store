@@ -8,6 +8,7 @@ use App\Integration\ErpRejectedException;
 use App\Integration\ErpUnavailableException;
 use App\Models\IntegrationLog;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\Trader;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -245,6 +246,10 @@ final class CheckoutService
 
     private function payload(Order $order): array
     {
+        $erpIds = Product::query()
+            ->whereIn('id', $order->items->pluck('product_id'))
+            ->pluck('erp_product_id', 'id');
+
         return [
             'external_id' => $order->external_id,
             'trader_id' => $order->trader_id,
@@ -257,6 +262,9 @@ final class CheckoutService
             'total' => (float) $order->total,
             'items' => $order->items->map(fn ($item) => [
                 'product_id' => $item->product_id,
+                // The ERP speaks its own product ids (GUIDs). Without this the adapter
+                // would send the store's local id and the ERP would refuse the line.
+                'erp_product_id' => $erpIds[$item->product_id] ?? null,
                 'unit' => $item->unit_code,
                 'quantity' => (float) $item->quantity_base,
                 'line_total' => (float) $item->line_total,
