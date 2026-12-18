@@ -33,3 +33,33 @@ export const REASON_LABELS: Record<string, string> = {
   import: 'استيراد',
   damaged: 'تالف',
 };
+
+/** Egyptian local number → international for wa.me (01012345678 → 201012345678). */
+export function waPhone(phone: string): string {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (digits.startsWith('20')) return digits;
+  if (digits.startsWith('0')) return `20${digits.slice(1)}`;
+  return digits;
+}
+
+/** The ready-to-send WhatsApp message for an order: what the customer ordered, and the final total. */
+export function orderWhatsappText(order: any, companyName = 'NEXORA Store'): string {
+  const lines: string[] = [];
+  lines.push(`${companyName} — أوردر رقم ${order.number}`);
+  lines.push(`أهلاً ${order.customer_name}،`);
+  lines.push('');
+  lines.push('الأصناف:');
+  for (const item of order.items ?? []) {
+    lines.push(`• ${item.name_snapshot} — ${trim(item.quantity_base)} × ${money(item.line_total)}`);
+  }
+  lines.push('');
+  lines.push(`الإجمالي: ${money(order.total)}`);
+  if (order.shipping_fee) lines.push(`(منها شحن ${money(order.shipping_fee)})`);
+  lines.push('');
+  lines.push(`الحالة: ${STATUS_LABELS[order.status] ?? order.status}`);
+  return lines.join('\n');
+}
+
+export function whatsappLink(phone: string, text: string): string {
+  return `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(text)}`;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type Order, type StockRow } from '../api';
-import { money, STATUS_LABELS } from '../format';
+import { money, orderWhatsappText, STATUS_LABELS, whatsappLink } from '../format';
 
 const NEXT: Record<string, { status: string; label: string } | undefined> = {
   new: { status: 'accepted', label: 'قبول' },
@@ -43,7 +43,10 @@ export default function Orders() {
         payment_method: 'cash',
         items: [{ product_id: Number(form.product_id), unit: form.unit, quantity: Number(form.quantity) }],
       });
-      setSaved(`اتسجل أوردر ${result.order.number} بإجمالي ${money(result.order.total)}، والمخزون اتخصم.`);
+      setSaved(
+        `اتسجل أوردر ${result.order.number} بإجمالي ${money(result.order.total)}، والمخزون اتخصم. ` +
+          'تقدر تبعتله رسالة واتساب من الزرار في آخر السطر.',
+      );
       setForm({ customer_name: '', phone: '', address: '', product_id: '', unit: 'piece', quantity: '1' });
       await load();
     } catch (problem) {
@@ -181,6 +184,15 @@ export default function Orders() {
                       {NEXT[order.status] && (
                         <button className="btn btn-sm" onClick={() => void advance(order)}>{NEXT[order.status]!.label}</button>
                       )}
+                      <a
+                        className="btn btn-sm"
+                        style={{ textDecoration: 'none' }}
+                        href={whatsappLink(order.phone, orderWhatsappText(order))}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        واتساب
+                      </a>
                       {order.status !== 'cancelled' && order.status !== 'delivered' && (
                         <button className="btn btn-sm btn-danger" onClick={() => void cancel(order)}>إلغاء</button>
                       )}
