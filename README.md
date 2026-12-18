@@ -74,3 +74,7 @@ frontend/                         React + TypeScript + Vite (RTL)
 - `docs/import-format.md` — أعمدة ملف الاستيراد.
 - `docs/backup.md` — النسخ الاحتياطي والاسترجاع المتختبر.
 - `docs/operations.md` — `/health` والتنبيهات عند الأخطاء.
+
+## نسخة العرض الساكنة (Cloudflare Pages)
+
+https://nexora-storefront-ahk.pages.dev — نفس واجهة المتجر مبنية بحيث تجيب البيانات من المتصفح: كتالوج العرض مبني جوّه الملفات، السلة والطلب في localStorage، ومفيش أي اتصال بسيرفر أو مخزون. الصفحة نفسها مكتوب عليها إنها نسخة عرض. البناء: `cd frontend && npm ci && node ../scripts/build-demo.mjs` والناتج في `demo-dist`.
