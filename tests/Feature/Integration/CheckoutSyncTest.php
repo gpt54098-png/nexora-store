@@ -3,6 +3,9 @@
 namespace Tests\Feature\Integration;
 
 use App\Integration\ErpClient;
+use App\Integration\Http\HttpErpClient;
+use App\Services\CheckoutService;
+use Illuminate\Support\Facades\Http;
 use App\Integration\Testing\FakeErpClient;
 use App\Models\Order;
 use App\Models\Product;
@@ -44,6 +47,32 @@ class CheckoutSyncTest extends TestCase
             'phone' => '01000000000',
             'items' => [['product_id' => $product->id, 'unit' => 'piece', 'quantity' => $quantity]],
         ]);
+    }
+
+    public function test_a_validation_refusal_is_visible_and_never_retried_like_a_lost_order(): void
+    {
+        // الـERP رفض الـpayload نفسه (400 validation). ده مش عطل شبكة: إعادة الإرسال
+        // هتترفض تاني للأبد، فالأوردر لازم يبقى فشل ظاهر محتاج مراجعة، مش pending_sync.
+        config()->set('services.erp.base_url', 'https://erp.test');
+        config()->set('services.erp.api_key', 'k');
+        config()->set('services.erp.warehouse_id', 'W1');
+        $this->app->bind(ErpClient::class, fn () => HttpErpClient::fromConfig());
+
+        Http::fake(['erp.test/*' => Http::response(['error' => 'The lines field is required.', 'code' => 'validation'], 400)]);
+
+        $product = $this->product(10);
+        $response = $this->order($product);
+
+        $response->assertStatus(422);
+
+        $order = Order::firstOrFail();
+        $this->assertSame('failed_needs_review', $order->sync_state);
+        $this->assertNotSame('pending_sync', $order->sync_state, 'الرفض مايتعاملش كأوردر الـERP ماشافهوش');
+        $this->assertStringContainsString('lines', (string) $order->last_sync_error);
+
+        $sync = app(CheckoutService::class)->syncPending();
+        $this->assertSame(0, $sync['pending'], 'مفيش إعادة محاولة لأوردر مرفوض');
+        $this->assertSame('failed_needs_review', $order->fresh()->sync_state);
     }
 
     public function test_erp_down_leaves_the_order_pending_and_deducts_no_stock(): void

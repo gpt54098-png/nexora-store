@@ -297,6 +297,38 @@ ERP_COMPANY_NAME=<اسم الشركة للتحقق والعرض>
 ## إعادة التشغيل
 الهيدر **`Idempotent-Replay: true`** (مش `Idempotency-Replayed`). بيتسجل `replayed=true` في `integration_logs`.
 
+## الشكل النهائي — متأكد من الـERP نفسه (١٨/١٢/٢٠٢٦)
+
+أول تشغيل حقيقي لـ`nexora:verify-erp` رجّع `400 validation`، والسبب إن الستور كان بيبعت
+شكل مختلف عن اللي الـERP بيقبله. الشكل اللي اتأكد عليه:
+
+**الطلب — `POST /sales-orders`**
+
+```json
+{
+  "customerId": "<erp customer id — بيتشال لو الأوردر من غير تاجر>",
+  "warehouseId": "<guid>",
+  "externalRef": "<external_id بتاع الستور>",
+  "lines": [{ "productId": "<guid>", "qty": 2, "price": 90.0 }]
+}
+```
+
+`price` هو إجمالي السطر (`line_total`) زي ما الـERP استلمه، مش سعر الوحدة.
+`warehouseId` إجباري — الـERP بيرفض الأوردر من غيره. مفيش `customer` ولا `paymentMethod`
+في الشكل اللي الـERP قبله؛ لو محتاجهم، أسماء الحقول تيجي من الـERP.
+
+**الرفض**
+
+```json
+400 { "error": "The lines field is required.", "code": "validation" }
+422 { "error": "Insufficient available stock to reserve", "code": "out_of_stock" }
+```
+
+`code` هو الفاصل: **أي 4xx فيه `code` = رفض نهائي** (الأوردر بيتلغي ويروح
+`failed_needs_review` ومش بيتعاد)، و**409 من غير `code` = لسه بيعالج** (يتعاد)،
+و**408/429/5xx/timeout = يتعاد بنفس المفتاح**. الفرق ده هو اللي بيمنع أوردر مرفوض
+إنه يفضل يتبعت للأبد كأنه عطل شبكة.
+
 ## أسعار التاجر — `GET /customers/{id}/prices`
 ```json
 [{"productId":"<guid>","price":125.0}]

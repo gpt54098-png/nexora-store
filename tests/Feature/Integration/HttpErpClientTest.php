@@ -26,7 +26,7 @@ class HttpErpClientTest extends TestCase
 
     private function client(string $orderMode = 'draft_confirm'): HttpErpClient
     {
-        return new HttpErpClient('https://erp.test', 'test-key', 8, 20, 'at_confirm', $orderMode);
+        return new HttpErpClient('https://erp.test', 'test-key', 8, 20, 'at_confirm', $orderMode, 'W1');
     }
 
     private function payload(): array
@@ -59,7 +59,12 @@ class HttpErpClientTest extends TestCase
         Http::assertSent(fn ($request) => $request->url() === 'https://erp.test/sales-orders'
             && $request->method() === 'POST'
             && $request->header('Idempotency-Key')[0] === '01JEXTERNAL0000000000000A'
-            && $request['items'][0]['productId'] === 'G-5');
+            && $request['externalRef'] === '01JEXTERNAL0000000000000A'
+            && $request['warehouseId'] === 'W1'
+            && $request['lines'][0]['productId'] === 'G-5'
+            && (float) $request['lines'][0]['qty'] === 2.0
+            && (float) $request['lines'][0]['price'] === 200.0
+            && ! isset($request['items']));
 
         Http::assertSent(fn ($request) => $request->url() === 'https://erp.test/sales-orders/uuid-1/confirm'
             && $request->header('Idempotency-Key')[0] === '01JEXTERNAL0000000000000A:confirm');
@@ -126,7 +131,7 @@ class HttpErpClientTest extends TestCase
             $this->client()->createOrder($this->payload(), 'KEY-4B');
             $this->fail('المفروض يرفض.');
         } catch (ErpRejectedException $e) {
-            $this->assertSame('rejected', $e->reason, 'مفيش مطابقة نص — الرفض بيتسجل ويتراجع');
+            $this->assertSame('client_error', $e->reason, 'رفض من غير code لسه رفض نهائي، مش عطل شبكة');
             $this->assertSame('Insufficient available stock to reserve', $e->getMessage());
         }
     }
@@ -153,6 +158,46 @@ class HttpErpClientTest extends TestCase
         ]);
 
         $this->assertNull($this->client()->findOrder('NOPE'));
+    }
+
+    public function test_a_400_validation_refusal_is_terminal_not_unavailable(): void
+    {
+        // ده بالظبط اللي حصل على الـERP الحقيقي: 400 {"error":"…lines…","code":"validation"}.
+        // لو اتعامل كـ«الـERP مش موجود» الأوردر هيفضل يتبعت للأبد وهو مرفوض من الأول.
+        Http::fake([
+            'erp.test/sales-orders' => Http::response(['error' => 'The lines field is required.', 'code' => 'validation'], 400),
+        ]);
+
+        try {
+            $this->client()->createOrder($this->payload(), 'KEY-V');
+            $this->fail('المفروض يرفض، مش يرمي «مش متاح».');
+        } catch (ErpRejectedException $e) {
+            $this->assertSame('validation', $e->reason);
+            $this->assertStringContainsString('lines', $e->getMessage());
+        }
+    }
+
+    public function test_a_409_that_carries_a_code_is_a_refusal_not_a_wait(): void
+    {
+        Http::fake([
+            'erp.test/sales-orders' => Http::response(['id' => 'uuid-9', 'status' => 'Draft'], 201),
+            'erp.test/sales-orders/uuid-9/confirm' => Http::response(['code' => 'conflict', 'error' => 'Order already confirmed elsewhere'], 409),
+        ]);
+
+        $this->expectException(ErpRejectedException::class);
+
+        $this->client()->createOrder($this->payload(), 'KEY-9');
+    }
+
+    public function test_a_500_is_still_retryable(): void
+    {
+        Http::fake([
+            'erp.test/sales-orders' => Http::response(['error' => 'boom'], 500),
+        ]);
+
+        $this->expectException(ErpUnavailableException::class);
+
+        $this->client()->createOrder($this->payload(), 'KEY-500');
     }
 
     public function test_409_means_still_processing_and_is_retryable(): void

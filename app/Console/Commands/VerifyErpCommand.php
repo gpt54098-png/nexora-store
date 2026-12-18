@@ -65,9 +65,17 @@ class VerifyErpCommand extends Command
             return self::FAILURE;
         }
 
+        $warehouse = $this->option('warehouse') ?: config('services.erp.warehouse_id');
+
+        if (! $warehouse) {
+            $this->error('محتاج --warehouse=<كود المخزن> (أو ERP_WAREHOUSE_ID): الـERP بيرفض أي أوردر من غير warehouseId.');
+            $this->line('ده بالظبط سبب رفض 400 validation اللي حصل قبل كده.');
+
+            return self::FAILURE;
+        }
+
         $mode = (string) ($this->option('mode') ?: config('services.erp.order_mode', 'draft_confirm'));
         $qty = max(1, (float) $this->option('qty'));
-        $warehouse = $this->option('warehouse') ?: null;
 
         // The command is self-contained: pointing it at an ERP is enough, whatever .env says.
         config([
@@ -84,6 +92,7 @@ class VerifyErpCommand extends Command
             (int) config('services.erp.confirm_timeout', 20),
             (string) config('services.erp.reservation_mode', 'at_confirm'),
             $mode,
+            $warehouse,
         );
 
         $this->line('ERP: '.$baseUrl.'  |  mode: '.$mode.'  |  صنف: '.$product->name.' (erp '.$product->erp_product_id.')');

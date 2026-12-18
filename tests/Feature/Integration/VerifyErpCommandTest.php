@@ -77,11 +77,11 @@ class VerifyErpCommandTest extends TestCase
 
             if ($request->method() === 'POST' && str_ends_with($url, '/sales-orders')) {
                 $body = $request->data();
-                $external = (string) ($body['externalId'] ?? '');
+                $external = (string) ($body['externalRef'] ?? '');
                 $qty = 0.0;
 
-                foreach ($body['items'] ?? [] as $item) {
-                    $qty += (float) ($item['quantity'] ?? 0);
+                foreach ($body['lines'] ?? [] as $line) {
+                    $qty += (float) ($line['qty'] ?? 0);
                 }
 
                 if (isset($this->erp->orders[$external])) {
@@ -124,6 +124,7 @@ class VerifyErpCommandTest extends TestCase
             '--base-url' => 'https://erp.test',
             '--api-key' => 'test-key',
             '--product' => 'G-1',
+            '--warehouse' => 'W1',
             '--qty' => '2',
         ])
             ->expectsOutputToContain('١) تأكيد ناجح من الأول للآخر')
@@ -149,12 +150,26 @@ class VerifyErpCommandTest extends TestCase
             '--base-url' => 'https://erp.test',
             '--api-key' => 'test-key',
             '--product' => 'G-1',
+            '--warehouse' => 'W1',
             '--qty' => '2',
             '--create-product' => true,
         ])->assertExitCode(0);
 
         $this->assertDatabaseHas('products', ['erp_product_id' => 'G-1']);
         $this->assertSame(6.0, $this->erp->qty);
+    }
+
+    public function test_it_refuses_to_run_without_a_warehouse(): void
+    {
+        config()->set('services.erp.warehouse_id', null);
+
+        Product::create(['name' => 'صنف', 'sale_mode' => 'piece', 'retail_price' => 100, 'erp_product_id' => 'G-1']);
+
+        $this->artisan('nexora:verify-erp', [
+            '--base-url' => 'https://erp.test',
+            '--api-key' => 'k',
+            '--product' => 'G-1',
+        ])->assertExitCode(1);
     }
 
     public function test_it_refuses_to_start_when_the_product_has_less_stock_than_the_check_needs(): void
@@ -176,6 +191,7 @@ class VerifyErpCommandTest extends TestCase
             '--base-url' => 'https://erp.test',
             '--api-key' => 'test-key',
             '--product' => 'G-1',
+            '--warehouse' => 'W1',
             '--qty' => '5',
         ])->assertExitCode(1);
     }

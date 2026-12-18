@@ -11,7 +11,7 @@ Written for someone who has never opened this repo.
 
 | Need | Version | Note |
 | --- | --- | --- |
-| PHP | 8.3+ | extensions: `pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `ctype`, `json`, `fileinfo`, `curl` |
+| PHP | **8.4.1+** | verified on 8.4.16; 8.3 fails. extensions: `pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `ctype`, `json`, `fileinfo`, `curl` |
 | Composer | 2.x | |
 | MySQL | 8.0+ | **SQLite will not work** — migration `2026_12_18_000011` runs `ALTER TABLE orders MODIFY … ENUM`, which SQLite rejects |
 | git | any | |
@@ -59,6 +59,8 @@ php artisan nexora:verify-erp \
   --qty=2
 ```
 
+- `--warehouse` is **required**: the ERP rejects any order without `warehouseId`
+  (`400 validation`). It can also come from `ERP_WAREHOUSE_ID` in `.env`.
 - `--create-product` creates the store-side product row bound to that ERP GUID. A fresh
   database has no products, and the store will not sell a product it does not know.
   `--price=100` sets its retail price (default 100).
@@ -76,12 +78,22 @@ or the `--json` output.
 
 | Call | Expected |
 | --- | --- |
-| `POST /sales-orders` | 201 `{"id","no","status":"Draft"}`; must honour `Idempotency-Key` and replay the same order for the same key |
+| `POST /sales-orders` | 201 `{"id","no","status":"Draft"}`; must honour `Idempotency-Key` and replay the same order for the same key. Request body: `{"customerId","warehouseId","externalRef","lines":[{"productId","qty","price"}]}` |
 | `POST /sales-orders/{id}/confirm` | 200 `{"id","status":"Confirmed",…}` and the stock moves; `422 {"error":…,"code":"out_of_stock"}` when there is not enough |
 | `GET /sales-orders/by-external/{externalId}` | the order, or 404 when the ERP has none |
 | `GET /stock` | `[{"productId","warehouseId","qty","reserved","version"}]` — `available` is computed as `qty − reserved` |
 
 Authentication is `X-Api-Key: <api key>`.
+
+## 4b. What the store does with each answer
+
+| ERP answer | Store behaviour |
+| --- | --- |
+| 2xx | order confirmed, ERP order id and invoice mirrored |
+| 400 / 422 / 409 **with** a `code` | terminal refusal: order cancelled and moved to `failed_needs_review` (or `rejected_out_of_stock` / `rejected_credit`), never retried automatically |
+| 409 **without** a code | still processing: stays `pending_sync`, retried |
+| 408 / 429 / 5xx | retryable: stays `pending_sync`, retried with the same idempotency key |
+| connection error / timeout | retryable: stays `pending_sync` |
 
 ## 5. What it creates
 

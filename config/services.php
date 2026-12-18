@@ -27,6 +27,8 @@ return [
         // 'draft_confirm' today (draft then /confirm). The ERP is adding an atomic
         // /confirm-now endpoint; switching to 'confirm_now' makes it one call.
         'order_mode' => env('ERP_ORDER_MODE', 'draft_confirm'),
+        // The warehouse every sales order ships from — the ERP has no default.
+        'warehouse_id' => env('ERP_WAREHOUSE_ID'),
     ],
 
     'postmark' => [

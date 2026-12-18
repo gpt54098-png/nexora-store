@@ -37,6 +37,8 @@ class HttpErpClient implements ErpClient
         private readonly string $reservationMode = 'at_confirm',
         // 'draft_confirm' (default) or 'confirm_now' once the ERP ships /confirm-now.
         private readonly string $orderMode = 'draft_confirm',
+        // Every order must name the warehouse it ships from; the ERP has no default.
+        private readonly ?string $warehouseId = null,
     ) {}
 
     public static function fromConfig(): self
@@ -48,6 +50,7 @@ class HttpErpClient implements ErpClient
             (int) config('services.erp.confirm_timeout', 20),
             (string) config('services.erp.reservation_mode', 'at_confirm'),
             (string) config('services.erp.order_mode', 'draft_confirm'),
+            config('services.erp.warehouse_id'),
         );
     }
 
@@ -262,20 +265,35 @@ class HttpErpClient implements ErpClient
         return $out;
     }
 
+    /**
+     * The body the ERP accepts — verified against it, not guessed:
+     *   {"customerId","warehouseId","externalRef","lines":[{"productId","qty","price"}]}
+     *
+     * The store's own payload keeps its own names (`external_id`, `items[]` with the
+     * resolved price); the translation happens here and nowhere else.
+     */
     private function draftPayload(array $payload): array
     {
-        return [
-            'externalId' => $payload['external_id'] ?? null,
-            'customerId' => $payload['trader_id'] ?? null,
-            'customer' => $payload['customer'] ?? [],
-            'paymentMethod' => $payload['payment_method'] ?? 'cash',
-            'items' => collect($payload['items'] ?? [])->map(fn ($item) => [
+        $warehouse = $payload['warehouse_id'] ?? $this->warehouseId;
+
+        $body = [
+            'externalRef' => $payload['external_id'] ?? null,
+            'lines' => collect($payload['items'] ?? [])->map(fn ($item) => [
                 'productId' => $item['erp_product_id'] ?? $item['product_id'],
-                'unit' => $item['unit'],
-                'quantity' => $item['quantity'],
-                'lineTotal' => $item['line_total'] ?? null,
+                'qty' => (float) ($item['quantity'] ?? 0),
+                'price' => (float) ($item['line_total'] ?? 0),
             ])->all(),
         ];
+
+        if (! empty($payload['trader_id'])) {
+            $body['customerId'] = $payload['trader_id'];
+        }
+
+        if ($warehouse) {
+            $body['warehouseId'] = $warehouse;
+        }
+
+        return $body;
     }
 
     /**
@@ -329,20 +347,30 @@ class HttpErpClient implements ErpClient
             return $body;
         }
 
-        // 409 = the same request is still being processed. Retryable, never a rejection.
-        if ($response->status() === 409) {
-            throw new ErpUnavailableException('الـERP لسه بيعالج نفس الطلب (409): '.$this->rawError($body, $response));
-        }
+        $status = $response->status();
 
-        if ($response->status() === 422) {
-            throw new ErpRejectedException($this->rejectionReason($body), $this->rawError($body, $response));
-        }
-
-        if ($response->status() === 404 && ! $throwOnMissing) {
+        if ($status === 404 && ! $throwOnMissing) {
             return [];
         }
 
-        throw new ErpUnavailableException('الـERP رجّع خطأ '.$response->status().': '.substr($response->body(), 0, 200));
+        $code = is_string($body['code'] ?? null) && $body['code'] !== '' ? $body['code'] : null;
+
+        // 409 without a code = the same request is still being processed. Retryable.
+        if ($status === 409 && $code === null) {
+            throw new ErpUnavailableException('الـERP لسه بيعالج نفس الطلب (409): '.$this->rawError($body, $response));
+        }
+
+        // Rate limit and timeouts are "ask again later", not a refusal.
+        if (in_array($status, [408, 429], true) || $status >= 500) {
+            throw new ErpUnavailableException('الـERP رجّع خطأ '.$status.': '.substr((string) $response->body(), 0, 200));
+        }
+
+        // Everything else is the ERP refusing on purpose (400 validation, 422 stock or
+        // credit, 409 with a code, 401 auth…). Retrying cannot fix it: the order must
+        // become a visible failure a human looks at, never a silent "pending" order
+        // that is retried forever. This is the difference between "the ERP said no"
+        // and "the ERP never heard us".
+        throw new ErpRejectedException($this->rejectionReason($body), $this->rawError($body, $response));
     }
 
     /**
@@ -350,11 +378,15 @@ class HttpErpClient implements ErpClient
      * credit_limit, …). That is the only thing we branch on — the human `error`
      * text is kept for the log and never parsed.
      */
-    private function rejectionReason(array $body): string
+    /**
+     * The ERP's machine-readable reason, when it sends one. A refusal with no code is
+     * still a refusal: it is labelled `client_error`, never treated as a network blip.
+     */
+    private function rejectionReason(array $body, string $default = 'client_error'): string
     {
         $code = $body['code'] ?? null;
 
-        return is_string($code) && $code !== '' ? $code : 'rejected';
+        return is_string($code) && $code !== '' ? $code : $default;
     }
 
     private function rawError(array $body, Response $response): string
