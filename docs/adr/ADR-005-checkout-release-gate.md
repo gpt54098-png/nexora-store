@@ -65,20 +65,44 @@ a stateful fake ERP, so the harness itself is tested on every build.
 ## Result — the gate passed (١٨/١٢/٢٠٢٦)
 
 Run by the ERP-side agent against the real ERP, from a fresh clone of
-`design/premium-commerce`, using `nexora:verify-erp`. Both order paths were run.
+`design/premium-commerce` (`42e2e4d`), using `nexora:verify-erp` with `--guest-phone`,
+so the buyer was a guest the store provisioned itself. Both order paths were run.
 
-| | `draft_confirm` | `confirm_now` |
-| --- | --- | --- |
-| 1. confirmation end to end | pass — 201, stock moved exactly 2 | **pass** — one order at 201, stock moved exactly 2 |
-| 2. insufficient stock | pass — refusal, stock untouched, no order | **pass** — `rejected_out_of_stock` / 409, stock untouched, no order |
-| 3. retry after a lost reply | pass — same ERP order id, one order per external ref, deduction 2 not 4 | **pass** — same ERP order id, one order per external ref, deduction 2 not 4 |
-| exit code | 0 | 0 |
+The raw stdout of both runs is in this repository, unedited:
 
-Evidence held by the ERP-side agent: the verifier's stdout for both runs, which carries
-the store order number, the `external_id`, the ERP order id and the ERP's `available`
-before and after each case. Those ids are not reproduced here — a pass written from a
-summary is weaker than one that can be traced to the run's own output, so the stdout is
-the record. Ask for it if the file needs the ids inline.
+- `docs/phase-1/evidence/verify-erp-2026-12-18-draft_confirm.txt`
+- `docs/phase-1/evidence/verify-erp-2026-12-18-confirm_now.txt`
+
+ERP: `http://127.0.0.1:18781`, product `01a27ce9-7d0d-79d8-923e-215827a3402e`
+(`VERIFY-ERP صنف تحقق (staging)`), guest buyer, `--qty=2`.
+
+### `--mode=draft_confirm`
+
+Start: `qty=444 reserved=8 available=436 version=0`.
+
+| # | Store order | external_id | ERP order id | Stock (available) | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | SO-261218-00028 | 01MA507TDEE82JDHZFFMFW0MVW | **01a28a03-e9bb-7f59-87b3-fb7ab0466bad** | 436 → 434 (−2) | confirmed, http 201 |
+| 2 | SO-261218-00029 | 01MA507TF8KSETE69Z0GG6YZK4 | — (no confirmed ERP order) | 434 → 434 (unchanged) | `rejected_out_of_stock`, http 409, asked 435 of 434 |
+| 3 | SO-261218-00030 | 01MA507THDD7C6FQJXR54CXPST | **01a28a03-ea36-73ce-b4c5-0a748d7e996e** (same before and after the retry) | −2, not −4 | confirmed after a lost reply; one order per external ref |
+
+Exit code 0.
+
+### `--mode=confirm_now`
+
+Start: `qty=444 reserved=0 available=444 version=0`.
+
+| # | Store order | external_id | ERP order id | Stock (available) | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | SO-261218-00031 | 01MA508HHM4320KJJRRKJ671KB | **01a28a04-4642-754b-87ed-06b27144c01c** | 444 → 442 (−2) | confirmed, http 201 |
+| 2 | SO-261218-00032 | 01MA508HK5R0MAPCE8HXS5B9G2 | — (no confirmed ERP order) | 442 → 442 (unchanged) | `rejected_out_of_stock`, http 409, asked 443 of 442 |
+| 3 | SO-261218-00033 | 01MA508HMFFZDVFPTQBCHGN0QZ | **01a28a04-469a-74c7-a82b-e48b3b24daec** (same before and after the retry) | −2, not −4 | confirmed after a lost reply; one order per external ref |
+
+Exit code 0.
+
+Neither run produced an invoice number: the ERP returned no invoice on confirm. The store
+stores the number when the ERP sends one and never invents it (ADR-002) — this is a gap on
+the ERP side to confirm, not a store behaviour.
 
 ## What the gate changed in the store
 
