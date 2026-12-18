@@ -22,3 +22,5 @@ yarn-error.log
 /.zed
 /frontend/node_modules
 /public/app
+
+/storage/app/public/products
