@@ -297,6 +297,13 @@ ERP_COMPANY_NAME=<اسم الشركة للتحقق والعرض>
 ## إعادة التشغيل
 الهيدر **`Idempotent-Replay: true`** (مش `Idempotency-Replayed`). بيتسجل `replayed=true` في `integration_logs`.
 
+## بيئة الاختبار — `https://nexora-erp-staging-production.up.railway.app`
+
+ERP حقيقي على الإنترنت العام (HTTPS، http→https 301، حد ١٢٠ طلب/دقيقة لكل مفتاح مع 429
+و`Retry-After`، داتابيز `nexora_staging`). التلات نقاط في ADR-005 اتجربوا عليه من خلال
+العنوان العام مش loopback. المفتاح والـids مابتسافرش في أي رسالة ومابتتحطش في الريبو —
+بتتحط في environment الخدمة وقت الدبلوي. الخطوات في `docs/phase-1/DEPLOY.md`.
+
 ## الشكل النهائي — متأكد من الـERP نفسه (١٨/١٢/٢٠٢٦)
 
 أول تشغيل حقيقي لـ`nexora:verify-erp` رجّع `400 validation`، والسبب إن الستور كان بيبعت

@@ -7,6 +7,10 @@ order and no orphan hold, and a retry after a lost reply returns the same order.
 
 Written for someone who has never opened this repo.
 
+**Staging ERP (live, public):** `https://nexora-erp-staging-production.up.railway.app` —
+HTTPS only, 120 requests/minute per key, its own `nexora_staging` database. Deployment
+steps and the full environment list are in `docs/phase-1/DEPLOY.md`.
+
 ## 1. Prerequisites
 
 | Need | Version | Note |
