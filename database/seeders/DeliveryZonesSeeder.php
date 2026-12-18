@@ -16,11 +16,13 @@ class DeliveryZonesSeeder extends Seeder
 {
     public function run(): void
     {
+        // delivery_time: the defaults Bilal set until he confirms the final windows.
+        // One column edit changes what every buyer sees.
         $zones = [
-            ['name' => 'الزرقا والمركز', 'fee' => 30, 'free_over' => 500, 'min_order' => 250, 'sort_order' => 1],
-            ['name' => 'دمياط / دمياط الجديدة / رأس البر', 'fee' => 50, 'free_over' => 750, 'min_order' => 250, 'sort_order' => 2],
-            ['name' => 'الدلتا', 'fee' => 70, 'free_over' => 1000, 'min_order' => 500, 'sort_order' => 3],
-            ['name' => 'باقي مصر', 'fee' => 140, 'free_over' => 1500, 'min_order' => 500, 'sort_order' => 4],
+            ['name' => 'الزرقا والمركز', 'fee' => 30, 'free_over' => 500, 'min_order' => 250, 'sort_order' => 1, 'delivery_time' => 'نفس اليوم'],
+            ['name' => 'دمياط / دمياط الجديدة / رأس البر', 'fee' => 50, 'free_over' => 750, 'min_order' => 250, 'sort_order' => 2, 'delivery_time' => 'اليوم اللي بعده'],
+            ['name' => 'الدلتا', 'fee' => 70, 'free_over' => 1000, 'min_order' => 500, 'sort_order' => 3, 'delivery_time' => '٢–٣ أيام'],
+            ['name' => 'باقي مصر', 'fee' => 140, 'free_over' => 1500, 'min_order' => 500, 'sort_order' => 4, 'delivery_time' => '٣–٥ أيام'],
         ];
 
         foreach ($zones as $zone) {

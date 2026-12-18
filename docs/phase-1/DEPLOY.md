@@ -40,6 +40,7 @@ Copy `.env.example` and fill it in. The ERP block is the part that matters here.
 | `DB_*` | MySQL 8 database | `DB_PASSWORD` **yes** | |
 | `SESSION_DRIVER` / `CACHE_STORE` / `QUEUE_CONNECTION` | `database` | no | needs `php artisan migrate` to have run |
 | `WHATSAPP_DRIVER` | `log` until a provider is chosen | no | |
+| `STORE_PHONE` / `STORE_WHATSAPP` / `STORE_HOURS` | the shop's contact lines | no | empty = the footer renders no contact line at all; there is no placeholder number anywhere |
 | `PAYMENT_VODAFONE_CASH` | the collection number | no | empty = the method shows as "not ready" and cannot take an order |
 | `PAYMENT_INSTAPAY` | the collection number | no | same |
 | `ERP_ENABLED` | `true` | no | the switch that makes the store talk to the ERP at all |

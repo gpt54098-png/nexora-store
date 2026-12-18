@@ -58,6 +58,25 @@ class StorefrontController extends Controller
 
     /** A customer places an order from the store. Same engine as the dashboard. */
     /**
+     * The shop's own contact details. Anything unset comes back null and the storefront
+     * renders no line at all — never a placeholder number.
+     */
+    public function settings()
+    {
+        return response()->json([
+            'store' => [
+                'phone' => config('store.phone') ?: null,
+                'whatsapp' => config('store.whatsapp') ?: null,
+                'hours' => config('store.hours') ?: null,
+            ],
+            'payments' => [
+                'vodafone_cash' => config('services.payments.vodafone_cash') ?: null,
+                'instapay' => config('services.payments.instapay') ?: null,
+            ],
+        ]);
+    }
+
+    /**
      * The delivery table the buyer sees before committing: every area with its fee, its
      * free-delivery threshold, its minimum order and its delivery window.
      */

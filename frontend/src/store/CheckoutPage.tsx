@@ -146,7 +146,7 @@ export default function CheckoutPage() {
         <div className="store-container">
           <span className="s-hero__eyebrow">الدفع</span>
           <h1 className="s-mast__title">بيانات التسليم</h1>
-          <p className="s-mast__sub">{arNum(count, 0)} سطر · {formatMoney(total)} قبل الشحن</p>
+          <p className="s-mast__sub">{arNum(lines.length, 0)} صنف · {arNum(count, 0)} قطعة · {formatMoney(total)} قبل الشحن</p>
         </div>
       </section>
 

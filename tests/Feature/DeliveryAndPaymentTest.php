@@ -58,6 +58,38 @@ class DeliveryAndPaymentTest extends TestCase
         $this->assertEquals(500, $zones['باقي مصر']['min_order']);
     }
 
+    public function test_the_contact_details_have_no_placeholder_and_no_fallback(): void
+    {
+        // رقم وهمي في الفوتر = رقم ممكن عميل يتصل بيه. مش متسجل يعني السطر مش موجود.
+        config()->set('store.phone', null);
+        config()->set('store.whatsapp', null);
+        config()->set('store.hours', null);
+
+        $this->getJson('/api/store/settings')
+            ->assertStatus(200)
+            ->assertJsonPath('store.phone', null)
+            ->assertJsonPath('store.whatsapp', null)
+            ->assertJsonPath('store.hours', null);
+
+        config()->set('store.phone', '01000000000');
+        config()->set('store.whatsapp', '01000000000');
+
+        $this->getJson('/api/store/settings')
+            ->assertJsonPath('store.phone', '01000000000')
+            ->assertJsonPath('store.whatsapp', '01000000000');
+    }
+
+    public function test_every_zone_carries_a_delivery_window(): void
+    {
+        // المواعيد الافتراضية من بلال لحد ما يأكد النهائية — الشاشة مابتعرضش «بيتأكد على واتساب».
+        $zones = collect($this->getJson('/api/store/delivery-zones')->json('zones'))->keyBy('name');
+
+        $this->assertSame('نفس اليوم', $zones['الزرقا والمركز']['delivery_time']);
+        $this->assertSame('اليوم اللي بعده', $zones['دمياط / دمياط الجديدة / رأس البر']['delivery_time']);
+        $this->assertSame('٢–٣ أيام', $zones['الدلتا']['delivery_time']);
+        $this->assertSame('٣–٥ أيام', $zones['باقي مصر']['delivery_time']);
+    }
+
     public function test_the_fee_is_charged_below_the_threshold_and_dropped_above_it(): void
     {
         $product = $this->product(100);

@@ -20,7 +20,7 @@ export default function CartPage() {
           <p className="s-mast__sub">
             {lines.length === 0
               ? 'لسه مفيش حاجة — الكتالوج مستنيك.'
-              : `${arNum(count, 0)} سطر · ${arNum(pieces, 0)} قطعة · ${formatMoney(total)} قبل الشحن`}
+              : `${arNum(lines.length, 0)} صنف · ${arNum(count, 0)} قطعة · ${formatMoney(total)} قبل الشحن`}
           </p>
         </div>
       </section>

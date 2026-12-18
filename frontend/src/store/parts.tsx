@@ -120,22 +120,47 @@ export function MobileTabBar() {
   );
 }
 
+type StoreContact = { phone: string | null; whatsapp: string | null; hours: string | null };
+
+/**
+ * Contact details come from the server and have no fallback: if a number is not
+ * configured the line is not rendered. A placeholder phone in a footer is a number a
+ * customer might actually call.
+ */
 export function Footer() {
+  const [contact, setContact] = useState<StoreContact>({ phone: null, whatsapp: null, hours: null });
+
+  useEffect(() => {
+    let live = true;
+    fetch('/api/store/settings', { headers: { Accept: 'application/json' } })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => {
+        if (live && body?.store) setContact(body.store as StoreContact);
+      })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+
   return (
     <footer className="s-footer">
       <div className="store-container">
         <div className="s-footer__grid">
           <div className="s-footer__brand">
             <span className="s-logo">NEXORA<span className="s-logo__dot">.</span></span>
-            <p>شوكولاتة تُصنع بكميات صغيرة، وتوصل لباب البيت في نفس اليوم داخل القاهرة.</p>
+            <p>شوكولاتة تُصنع بكميات صغيرة، وبنشحن لكل محافظات مصر.</p>
           </div>
 
           <div>
             <h3>تواصل</h3>
             <ul>
-              <li><a href="tel:+201000000000" dir="ltr">+20 100 000 0000</a></li>
-              <li><a href="https://wa.me/201000000000">واتساب الطلبات</a></li>
-              <li>يوميًا من ١٠ ص إلى ١٠ م</li>
+              {contact.phone ? <li><a href={`tel:${contact.phone}`} dir="ltr">{contact.phone}</a></li> : null}
+              {contact.whatsapp ? (
+                <li><a href={`https://wa.me/${contact.whatsapp.replace(/\D/g, '')}`}>واتساب الطلبات</a></li>
+              ) : null}
+              {contact.hours ? <li>{contact.hours}</li> : null}
+              {!contact.phone && !contact.whatsapp && !contact.hours ? (
+                <li>بيانات التواصل بتظهر هنا أول ما تتسجل.</li>
+              ) : null}
             </ul>
           </div>
 
