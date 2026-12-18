@@ -72,6 +72,16 @@ class DemoSeeder extends Seeder
                 'كرتونة جملة فيها ١٢ علبة مشكلة — سعر الكرتونة للجملة فقط.'],
         ];
 
+        // Net weight for packaged items (grams). Products sold by weight stay null.
+        $weights = [
+            'ترافل داكن بالكاكاو' => 150,
+            'شوكولاتة بالتوت الأحمر' => 120,
+            'علبة هدايا خشب فاخرة' => 500,
+            'علبة برالين مشكل ٢٤ قطعة' => 300,
+            'علبة ترافل ذهبي' => 250,
+            'كرتونة شوكولاتة مشكلة (١٢ علبة)' => 3600,
+        ];
+
         foreach ($catalogue as [$categoryName, $name, $brand, $mode, $retail, $wholesale, $boxQty, $boxPrice, $cartonQty, $cartonPrice, $opening, $threshold, $image, $description]) {
             $category = Category::firstOrCreate(
                 ['name' => $categoryName],
@@ -90,6 +100,7 @@ class DemoSeeder extends Seeder
             $product = Product::updateOrCreate(['name' => $name], [
                 'category_id' => $category->id,
                 'brand' => $brand,
+                'weight_grams' => $weights[$name] ?? null,
                 'sale_mode' => $mode,
                 'retail_price' => $retail,
                 'wholesale_price' => $wholesale,

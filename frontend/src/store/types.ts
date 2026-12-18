@@ -12,6 +12,7 @@ export type Product = {
   category_id: number | null;
   image_path: string | null;
   package_label: string;
+  weight_grams: number | null;
   sale_mode: 'weight' | 'piece';
   base_unit: 'gram' | 'piece';
   retail_price: number | null;

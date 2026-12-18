@@ -19,6 +19,8 @@ export default function Catalog() {
   const [category, setCategory] = useState(initialCategory);
   const [brand, setBrand] = useState(initialBrand);
   const [availableOnly, setAvailableOnly] = useState(false);
+  const [weight, setWeight] = useState(0);
+  const [priceBand, setPriceBand] = useState('all');
   const [sort, setSort] = useState<Sort>('featured');
   const [term, setTerm] = useState(initialQuery);
 
@@ -40,11 +42,20 @@ export default function Catalog() {
     [products],
   );
 
+  const weights = useMemo(
+    () => Array.from(new Set(products.map((product) => product.weight_grams).filter((value): value is number => Boolean(value)))).sort((a, b) => a - b),
+    [products],
+  );
+
   const visible = useMemo(() => {
     let list = products.filter((product) => {
       if (category && product.category_id !== category) return false;
       if (brand && product.brand !== brand) return false;
       if (availableOnly && product.is_out) return false;
+      if (weight && product.weight_grams !== weight) return false;
+      if (priceBand === 'under-200' && (product.retail_price ?? 0) >= 200) return false;
+      if (priceBand === '200-500' && ((product.retail_price ?? 0) < 200 || (product.retail_price ?? 0) > 500)) return false;
+      if (priceBand === 'over-500' && (product.retail_price ?? 0) <= 500) return false;
       return true;
     });
 
@@ -52,7 +63,7 @@ export default function Catalog() {
     if (sort === 'price-desc') list = [...list].sort((a, b) => (b.retail_price ?? 0) - (a.retail_price ?? 0));
 
     return list;
-  }, [products, category, brand, availableOnly, sort]);
+  }, [products, category, brand, availableOnly, sort, weight, priceBand]);
 
   return (
     <>
@@ -124,6 +135,20 @@ export default function Catalog() {
               <option value="price-desc">السعر: من الأعلى</option>
             </select>
 
+            <select className="s-select" value={weight} onChange={(event) => setWeight(Number(event.target.value))} aria-label="الوزن">
+              <option value={0}>كل الأوزان</option>
+              {weights.map((value) => (
+                <option key={value} value={value}>{value >= 1000 ? `${value / 1000} كجم` : `${value} جم`}</option>
+              ))}
+            </select>
+
+            <select className="s-select" value={priceBand} onChange={(event) => setPriceBand(event.target.value)} aria-label="السعر">
+              <option value="all">كل الأسعار</option>
+              <option value="under-200">أقل من ٢٠٠ ج.م</option>
+              <option value="200-500">٢٠٠ – ٥٠٠ ج.م</option>
+              <option value="over-500">أكثر من ٥٠٠ ج.م</option>
+            </select>
+
             <button className="s-pill" type="button" aria-pressed={availableOnly} onClick={() => setAvailableOnly((value) => !value)}>
               المتاح حاليًا
             </button>
@@ -137,7 +162,7 @@ export default function Catalog() {
               className="s-btn s-btn--ghost"
               style={{ marginTop: 'var(--sp-4)' }}
               type="button"
-              onClick={() => { setCategory(0); setBrand(''); setAvailableOnly(false); setTerm(''); }}
+              onClick={() => { setCategory(0); setBrand(''); setAvailableOnly(false); setTerm(''); setWeight(0); setPriceBand('all'); }}
             >
               شيل الفلاتر
             </button>
@@ -146,7 +171,7 @@ export default function Catalog() {
 
         <div className="s-grid">
           {visible.map((product) => (
-            <ProductCard key={product.id} product={product} flag={product.is_out ? 'خلص' : product.carton?.price ? 'جملة' : undefined} />
+            <ProductCard key={product.id} product={product} flag={product.is_out ? 'خلص' : undefined} />
           ))}
         </div>
       </div>

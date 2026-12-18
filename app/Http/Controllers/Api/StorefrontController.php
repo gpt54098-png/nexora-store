@@ -144,6 +144,7 @@ class StorefrontController extends Controller
             'image_path' => $product->image_path,
             // What the customer is buying: a kilo, a piece, or a box of N pieces.
             'package_label' => $this->packageLabel($product),
+            'weight_grams' => $product->weight_grams === null ? null : (int) $product->weight_grams,
             'box' => $product->box_quantity ? [
                 'quantity' => (float) $product->box_quantity,
                 'price' => $product->box_price === null ? null : (float) $product->box_price,
