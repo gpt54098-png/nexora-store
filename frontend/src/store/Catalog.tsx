@@ -3,6 +3,7 @@ import { storeApi } from './api';
 import type { Category, Product } from './types';
 import { Footer, Header, MobileTabBar, ProductCard } from './parts';
 import { IconSearch } from './icons';
+import { arNum } from '../format';
 
 type Sort = 'featured' | 'price-asc' | 'price-desc';
 
@@ -81,7 +82,7 @@ export default function Catalog() {
             <span className="store-eyebrow">الكتالوج</span>
             <h1 style={{ fontSize: 'var(--fs-h1)' }}>كل الشوكولاتة</h1>
             <p className="s-results-count" style={{ marginTop: 'var(--sp-2)' }}>
-              {loading ? 'بنجهّز المنتجات…' : `${visible.length} منتج`}
+              {loading ? 'بنجهّز المنتجات…' : `${arNum(visible.length, 0)} منتج`}
             </p>
           </div>
         </div>

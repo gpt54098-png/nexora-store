@@ -10,12 +10,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Product extends Model
 {
     protected $fillable = [
-        'sku', 'erp_product_id', 'brand', 'weight_grams', 'name', 'name_normalized', 'category_id', 'sale_mode', 'base_unit',
+        'sku', 'erp_product_id', 'brand', 'weight_grams', 'gallery', 'name', 'name_normalized', 'category_id', 'sale_mode', 'base_unit',
         'retail_price', 'wholesale_price', 'box_quantity', 'box_price', 'carton_quantity', 'carton_price',
         'low_stock_threshold', 'description', 'image_path', 'is_active', 'sort_order',
     ];
 
     protected $casts = [
+        'gallery' => 'array',
         'retail_price' => 'float',
         'wholesale_price' => 'float',
         'box_quantity' => 'float',

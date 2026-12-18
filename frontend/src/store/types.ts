@@ -11,6 +11,7 @@ export type Product = {
   brand: string | null;
   category_id: number | null;
   image_path: string | null;
+  images?: string[];
   package_label: string;
   weight_grams: number | null;
   sale_mode: 'weight' | 'piece';
@@ -29,6 +30,7 @@ export type Category = {
   name: string;
   slug: string;
   image_path: string | null;
+  images?: string[];
   products_count: number;
 };
 
@@ -41,4 +43,14 @@ export type CartLine = {
   unit_label: string;
   quantity: number;
   price: number;
+};
+
+export type TrackedOrder = {
+  number: string;
+  status: string;
+  sync_state: string;
+  total: number;
+  placed_at: string | null;
+  items: { name: string; quantity_base: number; line_total: number }[];
+  invoice: { number: string; status: string; url: string | null } | null;
 };

@@ -68,3 +68,25 @@ export function whatsappLink(phone: string, text: string): string {
 export function qty(value: number): string {
   return value.toLocaleString('en-US', { maximumFractionDigits: 3 });
 }
+
+const ARABIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+
+/**
+ * The whole storefront shows Arabic-Indic digits (٠١٢٣٤٥٦٧٨٩). Every number a
+ * customer sees goes through here — prices, weights, quantities, counts — so the
+ * page never mixes ١٢ with 12.
+ */
+export function toArabicDigits(input: string | number): string {
+  return String(input).replace(/[0-9]/g, (digit) => ARABIC_DIGITS[Number(digit)]);
+}
+
+/** 1234.5 → ١,٢٣٤.٥ (Latin separators, Arabic digits — the Egyptian convention). */
+export function arNum(value: number, maxFractionDigits = 2): string {
+  return toArabicDigits(value.toLocaleString('en-US', { maximumFractionDigits: maxFractionDigits }));
+}
+
+/** 480 → ٤٨٠ ج.م */
+export function arMoney(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '—';
+  return `${arNum(value)} ج.م`;
+}

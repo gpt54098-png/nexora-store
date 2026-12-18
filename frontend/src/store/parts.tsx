@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { imageUrl, storeApi } from './api';
+import { readProfile, saveOrder } from './profile';
 import { useCart } from './cart';
 import type { Product } from './types';
+import { arMoney, arNum } from '../format';
 import { IconArrow, IconBag, IconCheck, IconClose, IconGift, IconGrid, IconHome, IconMinus, IconPlus, IconReceipt, IconSearch, IconTruck, IconUser } from './icons';
 
 export function go(path: string) {
@@ -10,10 +12,7 @@ export function go(path: string) {
   window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
 }
 
-export function formatMoney(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '—';
-  return value.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ج.م';
-}
+export const formatMoney = arMoney;
 
 const NAV = [
   { label: 'الرئيسية', href: '/store' },
@@ -70,7 +69,7 @@ export function Header({ query }: { query?: string }) {
           <button className="s-icon-btn s-search-toggle" aria-label="بحث" onClick={() => go('/store/catalog')} type="button">
             <IconSearch />
           </button>
-          <a className="s-icon-btn" href="/store/catalog" aria-label="الحساب" onClick={(event) => { event.preventDefault(); go('/store/catalog'); }}>
+          <a className="s-icon-btn" href="/store/account" aria-label="حسابي" onClick={(event) => { event.preventDefault(); go('/store/account'); }}>
             <IconUser />
           </a>
           <button className="s-icon-btn" aria-label={`السلة، ${count} صنف`} onClick={() => setOpen(true)} type="button">
@@ -101,15 +100,15 @@ export function MobileTabBar() {
         <IconSearch size={22} />
         البحث
       </a>
-      <a className="s-tab" href="/store/orders" onClick={(event) => { event.preventDefault(); go('/store/catalog'); }}>
+      <a className="s-tab" href="/store/orders" aria-current={path.startsWith('/store/orders') ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('/store/orders'); }}>
         <IconReceipt size={22} />
         طلباتي
       </a>
-      <button className="s-tab" type="button" onClick={() => setOpen(true)} aria-label="حسابي">
+      <a className="s-tab" href="/store/account" aria-current={path.startsWith('/store/account') ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('/store/account'); }}>
         <IconUser size={22} />
         حسابي
-        {count > 0 && <span className="s-tab__badge">{count}</span>}
-      </button>
+        {count > 0 && <span className="s-tab__badge">{arNum(count, 0)}</span>}
+      </a>
     </nav>
   );
 }
@@ -212,9 +211,10 @@ export function ProductCard({ product, flag }: { product: Product; flag?: string
 
 export function CartDrawer() {
   const { lines, open, setOpen, setQuantity, remove, total, clear } = useCart();
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
+  const saved = readProfile();
+  const [name, setName] = useState(saved.name);
+  const [phone, setPhone] = useState(saved.phone);
+  const [address, setAddress] = useState(saved.address);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -232,6 +232,7 @@ export function CartDrawer() {
         address,
         items: lines.map((line) => ({ product_id: line.product_id, unit: line.unit, quantity: line.quantity })),
       });
+      saveOrder({ number: result.order.number, total: result.order.total, at: new Date().toISOString() });
       setDone(`${result.message} رقم الأوردر: ${result.order.number}`);
       clear();
     } catch (caught) {
@@ -275,7 +276,7 @@ export function CartDrawer() {
                     <button type="button" onClick={() => setQuantity(line.key, line.quantity - 1)} aria-label="تقليل">
                       <IconMinus size={16} />
                     </button>
-                    <span>{line.quantity}</span>
+                    <span>{arNum(line.quantity, 0)}</span>
                     <button type="button" onClick={() => setQuantity(line.key, line.quantity + 1)} aria-label="زيادة">
                       <IconPlus size={16} />
                     </button>

@@ -3,6 +3,7 @@ import { imageUrl, storeApi } from './api';
 import { useCart } from './cart';
 import type { Product, UnitOption } from './types';
 import { Footer, formatMoney, go, Header, MobileTabBar, ProductCard } from './parts';
+import { arNum } from '../format';
 import { IconCheck, IconMinus, IconPlus, IconTruck } from './icons';
 
 export default function ProductPage({ id }: { id: number }) {
@@ -11,6 +12,7 @@ export default function ProductPage({ id }: { id: number }) {
   const [unit, setUnit] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
   const [grams, setGrams] = useState(250);
+  const [shot, setShot] = useState(0);
   const [error, setError] = useState(false);
   const { add } = useCart();
 
@@ -21,6 +23,7 @@ export default function ProductPage({ id }: { id: number }) {
       .product(id)
       .then((result) => {
         setProduct(result.product);
+        setShot(0);
         const options = optionsFor(result.product);
         setUnit(options[0]?.unit ?? 'piece');
         setQuantity(1);
@@ -66,7 +69,8 @@ export default function ProductPage({ id }: { id: number }) {
     );
   }
 
-  const image = imageUrl(product.image_path);
+  const gallery = (product.images && product.images.length ? product.images : [product.image_path]).filter(Boolean) as string[];
+  const image = imageUrl(gallery[shot] ?? product.image_path);
   const price = selected?.price ?? product.retail_price ?? 0;
 
   return (
@@ -87,6 +91,22 @@ export default function ProductPage({ id }: { id: number }) {
             <div className="s-gallery__main">
               {image && <img src={image} alt={product.name} />}
             </div>
+            {gallery.length > 1 && (
+              <div className="s-gallery__thumbs">
+                {gallery.map((path, index) => (
+                  <button
+                    key={path + index}
+                    type="button"
+                    className="s-gallery__thumb"
+                    aria-current={index === shot}
+                    aria-label={`صورة ${arNum(index + 1, 0)}`}
+                    onClick={() => setShot(index)}
+                  >
+                    <img src={imageUrl(path) ?? ''} alt="" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="s-buybox">
@@ -104,7 +124,7 @@ export default function ProductPage({ id }: { id: number }) {
 
             <div className="s-buybox__price">
               <span className="s-price">{formatMoney(price)}</span>
-              <span>{selected?.label ?? ''}{isGram ? ' / جرام' : ''}</span>
+              <span>{selected?.label ?? ''}</span>
             </div>
 
             {product.description && <p className="s-buybox__desc">{product.description}</p>}
@@ -122,10 +142,7 @@ export default function ProductPage({ id }: { id: number }) {
                   disabled={option.price === null}
                 >
                   <span className="s-unit__label">{option.label}</span>
-                  <span className="s-unit__price">
-                    {formatMoney(option.price)}
-                    {option.unit === 'gram' ? ' / جرام' : ''}
-                  </span>
+                  <span className="s-unit__price">{formatMoney(option.price)}</span>
                 </button>
               ))}
             </div>
@@ -148,7 +165,7 @@ export default function ProductPage({ id }: { id: number }) {
                   <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} disabled={quantity <= 1} aria-label="تقليل">
                     <IconMinus size={16} />
                   </button>
-                  <span>{quantity}</span>
+                  <span>{arNum(quantity, 0)}</span>
                   <button type="button" onClick={() => setQuantity((value) => value + 1)} aria-label="زيادة">
                     <IconPlus size={16} />
                   </button>
@@ -208,11 +225,11 @@ export default function ProductPage({ id }: { id: number }) {
 }
 
 function availability(product: Product): string {
-  if (product.base_unit === 'piece') return `${product.available.toLocaleString('en-US')} قطعة`;
+  if (product.base_unit === 'piece') return `${arNum(product.available, 0)} قطعة`;
   const grams = product.available;
   return grams >= 1000
-    ? `${(grams / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} كيلو`
-    : `${grams.toLocaleString('en-US')} جرام`;
+    ? `${arNum(grams / 1000, 1)} كيلو`
+    : `${arNum(grams, 0)} جرام`;
 }
 
 /** Units the customer can buy, with server prices. Box/carton are added when priced. */
@@ -222,7 +239,7 @@ function optionsFor(product: Product): UnitOption[] {
   if (product.box?.price && !options.some((option) => option.unit === 'box')) {
     options.push({
       unit: 'box',
-      label: `علبة ${product.box.quantity.toLocaleString('en-US')} ${product.sale_mode === 'weight' ? 'جرام' : 'قطعة'}`,
+      label: `علبة ${arNum(product.box.quantity, 0)} ${product.sale_mode === 'weight' ? 'جرام' : 'قطعة'}`,
       quantity: product.box.quantity,
       price: product.box.price,
     });

@@ -4,6 +4,8 @@ import { CartDrawer } from './parts';
 import Home from './Home';
 import Catalog from './Catalog';
 import ProductPage from './ProductPage';
+import Orders from './Orders';
+import Account from './Account';
 
 /** /store, /store/catalog, /store/product/:id — one small router, no dependency. */
 export default function StoreApp() {
@@ -27,7 +29,17 @@ export default function StoreApp() {
   return (
     <div className="store-root">
       <CartProvider>
-        {productMatch ? <ProductPage id={Number(productMatch[1])} /> : path.startsWith('/store/catalog') ? <Catalog /> : <Home />}
+        {productMatch ? (
+          <ProductPage id={Number(productMatch[1])} />
+        ) : path.startsWith('/store/catalog') ? (
+          <Catalog />
+        ) : path.startsWith('/store/orders') ? (
+          <Orders />
+        ) : path.startsWith('/store/account') ? (
+          <Account />
+        ) : (
+          <Home />
+        )}
         <CartDrawer />
       </CartProvider>
     </div>

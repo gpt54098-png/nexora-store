@@ -1,4 +1,4 @@
-import type { Category, Product } from './types';
+import type { Category, Product, TrackedOrder } from './types';
 
 const BASE = '/api/store';
 
@@ -20,6 +20,15 @@ export const storeApi = {
   },
 
   product: (id: number) => get<{ product: Product }>(`/products/${id}`),
+
+  track: async (number: string, phone: string) => {
+    const response = await fetch(`${BASE}/orders/${encodeURIComponent(number)}?phone=${encodeURIComponent(phone)}`, {
+      headers: { Accept: 'application/json' },
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.message ?? 'مفيش أوردر بالرقم ده على الموبايل ده.');
+    return body as { order: TrackedOrder };
+  },
 
   placeOrder: async (payload: {
     customer_name: string;

@@ -142,6 +142,11 @@ class StorefrontController extends Controller
             'category_id' => $product->category_id,
             'brand' => $product->brand,
             'image_path' => $product->image_path,
+            // main photo first, then any extra angles the client uploads
+            'images' => array_values(array_filter(array_merge(
+                [$product->image_path],
+                $product->gallery ?? [],
+            ))),
             // What the customer is buying: a kilo, a piece, or a box of N pieces.
             'package_label' => $this->packageLabel($product),
             'weight_grams' => $product->weight_grams === null ? null : (int) $product->weight_grams,
@@ -200,7 +205,7 @@ class StorefrontController extends Controller
                 ];
             }
 
-            $options[] = ['unit' => 'gram', 'label' => 'وزن حر — للجرام', 'quantity' => null, 'price' => $product->retail_price === null ? null : round($product->retail_price / 1000, 4)];
+            $options[] = ['unit' => 'gram', 'label' => 'وزن حر (للجرام)', 'quantity' => null, 'price' => $product->retail_price === null ? null : round($product->retail_price / 1000, 4)];
         } else {
             $options[] = ['unit' => 'piece', 'label' => 'قطعة', 'quantity' => 1, 'price' => $product->retail_price];
         }

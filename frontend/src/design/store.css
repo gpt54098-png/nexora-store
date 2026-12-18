@@ -399,9 +399,12 @@
 /* ---- footer ------------------------------------------------------------ */
 .s-footer {
   background: var(--s-bg-dark);
+  /* on phones the fixed tab bar sits over the footer: reserve its height here,
+     inside the dark band, so no cream strip appears below the footer */
+  padding-bottom: calc(var(--sp-8) + var(--h-tabbar) + env(safe-area-inset-bottom));
   color: var(--s-ink-on-dark);
   margin-top: var(--sp-16);
-  padding-block: var(--sp-12) var(--sp-8);
+  padding-top: var(--sp-12);
 }
 .s-footer__grid { display: grid; gap: var(--sp-8); }
 .s-footer__brand .s-logo { color: var(--s-ink-on-dark); }

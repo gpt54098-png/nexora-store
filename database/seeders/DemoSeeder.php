@@ -82,6 +82,13 @@ class DemoSeeder extends Seeder
             'كرتونة شوكولاتة مشكلة (١٢ علبة)' => 3600,
         ];
 
+        // Extra demo angles (same subject, different shot) so the gallery has something to show.
+        $galleries = [
+            'شوكولاتة داكنة ٧٠٪' => ['/demo/hero-dark.jpg', '/demo/category-dark.jpg'],
+            'علبة برالين مشكل ٢٤ قطعة' => ['/demo/truffle-gold.jpg'],
+            'علبة هدايا خشب فاخرة' => ['/demo/truffle-dark.jpg'],
+        ];
+
         foreach ($catalogue as [$categoryName, $name, $brand, $mode, $retail, $wholesale, $boxQty, $boxPrice, $cartonQty, $cartonPrice, $opening, $threshold, $image, $description]) {
             $category = Category::firstOrCreate(
                 ['name' => $categoryName],
@@ -111,6 +118,7 @@ class DemoSeeder extends Seeder
                 'low_stock_threshold' => $threshold,
                 'image_path' => '/demo/'.$image.'.jpg',
                 'description' => $description,
+                'gallery' => $galleries[$name] ?? null,
             ]);
 
             if ((float) $stock->available($product->id) === 0.0 && $opening > 0) {

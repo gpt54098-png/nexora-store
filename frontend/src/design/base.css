@@ -9,8 +9,6 @@
   line-height: var(--lh-body);
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
-  /* the fixed tab bar must never cover the last row of content on phones */
-  padding-bottom: calc(var(--h-tabbar) + env(safe-area-inset-bottom) + var(--sp-4));
 }
 
 .store-root *,

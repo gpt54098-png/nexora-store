@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { storeApi, imageUrl } from './api';
 import type { Category, Product } from './types';
 import { Footer, formatMoney, go, Header, MobileTabBar, ProductCard, SectionLink, TrustRow } from './parts';
+import { arNum } from '../format';
 import { IconArrow, IconCheck } from './icons';
 
 export default function Home() {
@@ -65,7 +66,7 @@ export default function Home() {
                 {category.image_path && <img src={imageUrl(category.image_path) ?? ''} alt="" loading="lazy" />}
                 <span className="s-cat__body">
                   <span className="s-cat__name">{category.name}</span>
-                  <span className="s-cat__count">{category.products_count} منتج</span>
+                  <span className="s-cat__count">{arNum(category.products_count, 0)} منتج</span>
                 </span>
               </a>
             ))}
