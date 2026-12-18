@@ -166,7 +166,7 @@ export default function TraderPortal() {
                       <td data-label="المتاح">{product.is_out ? <span className="chip chip-out">خلص</span> : <span className="chip chip-ok">{qty(product.available)} {product.base_unit === 'gram' ? 'جرام' : 'قطعة'}</span>}</td>
                       <td data-label="الكمية">
                         <div>
-                          <div className="qty-box">
+                          <div className={`qty-box ${product.is_out ? 'is-out' : ''}`}>
                             <input
                               type="number"
                               min="0"
@@ -182,7 +182,9 @@ export default function TraderPortal() {
                             />
                             <span className="qty-unit">{product.unit_label}</span>
                           </div>
-                          <div className="qty-hint">الحد {qty(maxFor(product))} {product.unit_label}</div>
+                          <div className="qty-hint">
+                            {product.is_out ? 'خلص — مش متاح طلب' : `الحد ${qty(maxFor(product))} ${product.unit_label}`}
+                          </div>
                         </div>
                       </td>
                     </tr>
