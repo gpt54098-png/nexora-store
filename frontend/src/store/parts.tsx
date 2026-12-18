@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { imageUrl, storeApi } from './api';
 import { readProfile, saveOrder } from './profile';
 import { useCart } from './cart';
@@ -24,10 +24,18 @@ const NAV = [
 export function Header({ query }: { query?: string }) {
   const { count, setOpen } = useCart();
   const [term, setTerm] = useState(query ?? '');
+  const [scrolled, setScrolled] = useState(false);
   const path = window.location.pathname;
 
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 80);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   return (
-    <header className="s-header">
+    <header className={`s-header ${scrolled ? 's-header--scrolled' : ''}`}>
       <div className="store-container s-header__inner">
         <a href="/store" className="s-logo" onClick={(event) => { event.preventDefault(); go('/store'); }}>
           NEXORA<span className="s-logo__dot">.</span>
