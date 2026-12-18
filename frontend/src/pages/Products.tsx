@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { money } from '../format';
+import { money, num } from '../format';
 
 const EMPTY = {
   name: '',
@@ -235,7 +235,7 @@ export default function Products() {
                   <td className="muted">{product.sale_mode === 'weight' ? 'بالوزن' : 'بالقطعة'}</td>
                   <td className="muted">{money(product.retail_price)}</td>
                   <td className="muted">{money(product.wholesale_price)}</td>
-                  <td className="hide-sm num">{product.stock ? product.stock.quantity : 0}</td>
+                  <td className="hide-sm num">{num(product.stock ? product.stock.quantity : 0)}</td>
                 </tr>
               ))}
             </tbody>

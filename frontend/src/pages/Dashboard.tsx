@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { money } from '../format';
+import { money, num } from '../format';
 
 type Summary = Awaited<ReturnType<typeof api.dashboard>>;
 
@@ -23,21 +23,21 @@ export default function Dashboard({ onGoStock }: { onGoStock: () => void }) {
       <div className="stats">
         <div className="stat">
           <div className="stat-label">أصناف شغالة</div>
-          <div className="stat-value">{summary?.products ?? '—'}</div>
+          <div className="stat-value">{summary ? num(summary.products) : '—'}</div>
         </div>
         <div className="stat">
           <div className="stat-label">خلص من المخزون</div>
-          <div className="stat-value" style={{ color: 'var(--danger)' }}>{summary?.stock.out_of_stock ?? '—'}</div>
+          <div className="stat-value" style={{ color: 'var(--danger)' }}>{summary ? num(summary.stock.out_of_stock) : '—'}</div>
           <div className="stat-hint">مش هيتطلب أونلاين</div>
         </div>
         <div className="stat">
           <div className="stat-label">قرب يخلص</div>
-          <div className="stat-value" style={{ color: 'var(--warn)' }}>{summary?.stock.low ?? '—'}</div>
+          <div className="stat-value" style={{ color: 'var(--warn)' }}>{summary ? num(summary.stock.low) : '—'}</div>
           <div className="stat-hint">تحت حد التنبيه</div>
         </div>
         <div className="stat">
           <div className="stat-label">أوردرات النهاردة</div>
-          <div className="stat-value">{summary?.orders.today ?? '—'}</div>
+          <div className="stat-value">{summary ? num(summary.orders.today) : '—'}</div>
           <div className="stat-hint">مبيعات: {money(summary?.orders.revenue_today ?? 0)}</div>
         </div>
       </div>

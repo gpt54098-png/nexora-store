@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type Order, type StockRow } from '../api';
-import { money, orderWhatsappText, STATUS_LABELS, whatsappLink } from '../format';
+import { money, orderWhatsappText, STATUS_LABELS, whatsappLink, num } from '../format';
 
 const NEXT: Record<string, { status: string; label: string } | undefined> = {
   new: { status: 'accepted', label: 'قبول' },
@@ -111,7 +111,7 @@ export default function Orders() {
               <option value="">اختر صنف</option>
               {stock.map((row) => (
                 <option key={row.id} value={row.id}>
-                  {row.name} — متاح {row.quantity} {row.base_unit === 'gram' ? 'جرام' : 'قطعة'}
+                  {row.name} — متاح {num(row.quantity)} {row.base_unit === 'gram' ? 'جرام' : 'قطعة'}
                 </option>
               ))}
             </select>

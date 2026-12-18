@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, type Move, type StockRow } from '../api';
-import { money, quantity, REASON_LABELS, trim } from '../format';
+import { money, quantity, REASON_LABELS, trim, num } from '../format';
 
 export default function Stock() {
   const [rows, setRows] = useState<StockRow[]>([]);
@@ -85,15 +85,15 @@ export default function Stock() {
       <div className="stats">
         <div className="stat">
           <div className="stat-label">أصناف</div>
-          <div className="stat-value">{summary.products}</div>
+          <div className="stat-value">{num(summary.products)}</div>
         </div>
         <div className="stat">
           <div className="stat-label">خلص</div>
-          <div className="stat-value" style={{ color: 'var(--danger)' }}>{summary.out}</div>
+          <div className="stat-value" style={{ color: 'var(--danger)' }}>{num(summary.out)}</div>
         </div>
         <div className="stat">
           <div className="stat-label">قرب يخلص</div>
-          <div className="stat-value" style={{ color: 'var(--warn)' }}>{summary.low}</div>
+          <div className="stat-value" style={{ color: 'var(--warn)' }}>{num(summary.low)}</div>
         </div>
         <div className="stat">
           <div className="stat-label">إجمالي المتاح</div>

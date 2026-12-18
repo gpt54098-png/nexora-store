@@ -65,11 +65,11 @@ class HttpErpClientTest extends TestCase
             && $request->header('Idempotency-Key')[0] === '01JEXTERNAL0000000000000A:confirm');
     }
 
-    public function test_a_stock_refusal_is_mapped_from_the_single_error_field(): void
+    public function test_a_stock_refusal_carries_the_erp_code(): void
     {
         Http::fake([
             'erp.test/sales-orders' => Http::response(['id' => 'uuid-2', 'status' => 'Draft', 'total' => 200], 201),
-            'erp.test/sales-orders/uuid-2/confirm' => Http::response(['error' => 'Insufficient available stock to reserve'], 422),
+            'erp.test/sales-orders/uuid-2/confirm' => Http::response(['code' => 'out_of_stock', 'error' => 'Insufficient available stock to reserve'], 422),
         ]);
 
         try {
@@ -85,11 +85,11 @@ class HttpErpClientTest extends TestCase
         $this->assertSame('Insufficient available stock to reserve', $log->error, 'النص الخام محفوظ للمراجعة');
     }
 
-    public function test_an_arabic_credit_refusal_is_told_apart_from_stock(): void
+    public function test_the_error_code_decides_the_reason(): void
     {
         Http::fake([
             'erp.test/sales-orders' => Http::response(['id' => 'uuid-3', 'status' => 'Draft'], 201),
-            'erp.test/sales-orders/uuid-3/confirm' => Http::response(['error' => 'تم تجاوز حد الائتمان المسموح للعميل'], 422),
+            'erp.test/sales-orders/uuid-3/confirm' => Http::response(['code' => 'credit_limit', 'error' => 'تم تجاوز حد الائتمان المسموح للعميل'], 422),
         ]);
 
         try {
@@ -100,7 +100,7 @@ class HttpErpClientTest extends TestCase
         }
     }
 
-    public function test_a_code_field_wins_once_the_erp_ships_it(): void
+    public function test_the_code_wins_over_the_human_message(): void
     {
         Http::fake([
             'erp.test/sales-orders' => Http::response(['id' => 'uuid-4', 'status' => 'Draft'], 201),
@@ -111,8 +111,48 @@ class HttpErpClientTest extends TestCase
             $this->client()->createOrder($this->payload(), 'KEY-4');
             $this->fail('المفروض يرفض.');
         } catch (ErpRejectedException $e) {
-            $this->assertSame('credit_limit', $e->reason, 'الكود بيغلب مطابقة النص');
+            $this->assertSame('credit_limit', $e->reason, 'الكود هو اللي بيحدد، مش النص');
         }
+    }
+
+    public function test_a_refusal_without_a_code_is_not_guessed_from_the_text(): void
+    {
+        Http::fake([
+            'erp.test/sales-orders' => Http::response(['id' => 'uuid-4b', 'status' => 'Draft'], 201),
+            'erp.test/sales-orders/uuid-4b/confirm' => Http::response(['error' => 'Insufficient available stock to reserve'], 422),
+        ]);
+
+        try {
+            $this->client()->createOrder($this->payload(), 'KEY-4B');
+            $this->fail('المفروض يرفض.');
+        } catch (ErpRejectedException $e) {
+            $this->assertSame('rejected', $e->reason, 'مفيش مطابقة نص — الرفض بيتسجل ويتراجع');
+            $this->assertSame('Insufficient available stock to reserve', $e->getMessage());
+        }
+    }
+
+    public function test_an_order_is_looked_up_by_the_store_reference(): void
+    {
+        Http::fake([
+            'erp.test/sales-orders/by-external/01JEXTERNAL0000000000000A' => Http::response([
+                'id' => 'uuid-9', 'no' => 'SO-9', 'status' => 'Confirmed', 'total' => 200,
+            ], 200),
+        ]);
+
+        $found = $this->client()->findOrder('01JEXTERNAL0000000000000A');
+
+        $this->assertSame('uuid-9', $found['erp_order_id']);
+        $this->assertSame('Confirmed', $found['status']);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sales-orders/by-external/01JEXTERNAL0000000000000A'));
+    }
+
+    public function test_an_unknown_reference_returns_null(): void
+    {
+        Http::fake([
+            'erp.test/sales-orders/by-external/*' => Http::response(['error' => 'Not found'], 404),
+        ]);
+
+        $this->assertNull($this->client()->findOrder('NOPE'));
     }
 
     public function test_409_means_still_processing_and_is_retryable(): void

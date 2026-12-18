@@ -123,12 +123,13 @@ class HttpErpClient implements ErpClient
     public function findOrder(string $externalId): ?array
     {
         try {
-            $response = $this->send('GET', '/sales-orders', ['externalId' => $externalId], null, $this->timeout, false);
+            // The ERP exposes a lookup by the store's own reference.
+            $order = $this->send('GET', '/sales-orders/by-external/'.rawurlencode($externalId), [], null, $this->timeout, false);
         } catch (ErpRejectedException) {
             return null;
+        } catch (ErpUnavailableException) {
+            throw new ErpUnavailableException('مش قادر أسأل الـERP عن الأوردر '.$externalId.'.');
         }
-
-        $order = $response['items'][0] ?? $response['orders'][0] ?? $response;
 
         if (! is_array($order) || empty($order['id'])) {
             return null;
@@ -251,8 +252,9 @@ class HttpErpClient implements ErpClient
                 'quantity' => $qty,
                 'reserved' => $reserved,
                 'available' => $qty - $reserved,
-                // The ERP is adding a Version column; used to detect a stale copy only.
+                // Version is the ERP's own counter: it decides whether our copy is old.
                 'version' => isset($row['version']) ? (int) $row['version'] : null,
+                'fetched_at' => now()->toIso8601String(),
                 'raw' => $row,
             ];
         }
@@ -344,26 +346,15 @@ class HttpErpClient implements ErpClient
     }
 
     /**
-     * The ERP sends one `error` string for every refusal — stock refusals in English,
-     * credit refusals in Arabic — so there is no field to branch on.
-     *
-     * TODO: temporary. The ERP is adding `code` next to `error` (out_of_stock,
-     * credit_limit, …). When it arrives, `code` wins and this text matching goes away.
-     * Do not extend the phrase lists below in the meantime; log the raw text instead.
+     * The ERP returns a machine-readable `code` with every refusal (out_of_stock,
+     * credit_limit, …). That is the only thing we branch on — the human `error`
+     * text is kept for the log and never parsed.
      */
     private function rejectionReason(array $body): string
     {
-        if (! empty($body['code'])) {
-            return (string) $body['code'];
-        }
+        $code = $body['code'] ?? null;
 
-        $text = mb_strtolower((string) ($body['error'] ?? $body['message'] ?? ''));
-
-        return match (true) {
-            str_contains($text, 'stock'), str_contains($text, 'reserve'), str_contains($text, 'available') => 'out_of_stock',
-            str_contains($text, 'credit'), str_contains($text, 'ائتمان'), str_contains($text, 'رصيد'), str_contains($text, 'مديون') => 'credit_limit',
-            default => 'rejected',
-        };
+        return is_string($code) && $code !== '' ? $code : 'rejected';
     }
 
     private function rawError(array $body, Response $response): string

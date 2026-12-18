@@ -32,4 +32,9 @@ class NullErpClient implements ErpClient
     {
         throw new ErpUnavailableException('مفيش ERP مربوط.');
     }
+
+    public function stock(?string $warehouseId = null): array
+    {
+        throw new ErpUnavailableException('مفيش ERP مربوط.');
+    }
 }

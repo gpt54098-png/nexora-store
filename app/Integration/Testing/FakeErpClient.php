@@ -84,6 +84,16 @@ class FakeErpClient implements ErpClient
         return ['status' => 'cancelled'];
     }
 
+    /** @var array<int,array> rows returned by stock() */
+    public array $stockRows = [];
+
+    public function stock(?string $warehouseId = null): array
+    {
+        $this->guard();
+
+        return $this->stockRows;
+    }
+
     public function trader(string $erpCustomerId): array
     {
         $this->guard();

@@ -1,9 +1,9 @@
 export function quantity(value: number, baseUnit: string): string {
   const rounded = Math.round(value * 1000) / 1000;
   if (baseUnit === 'gram') {
-    return rounded >= 1000 ? `${trim(rounded / 1000)} كجم` : `${trim(rounded)} جرام`;
+    return rounded >= 1000 ? `${toArabicDigits(trim(rounded / 1000))} كجم` : `${toArabicDigits(trim(rounded))} جرام`;
   }
-  return `${trim(rounded)} قطعة`;
+  return `${toArabicDigits(trim(rounded))} قطعة`;
 }
 
 export function trim(value: number): string {
@@ -12,7 +12,13 @@ export function trim(value: number): string {
 
 export function money(value: number | null | undefined): string {
   if (value === null || value === undefined) return '—';
-  return `${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`;
+  return `${toArabicDigits(value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })).replace(/\./g, '٫')} ج.م`;
+}
+
+/** Dashboard counters and table cells use the same digits as the store. */
+export function num(value: number | null | undefined, maxFractionDigits = 0): string {
+  if (value === null || value === undefined) return '—';
+  return toArabicDigits(value.toLocaleString('en-US', { maximumFractionDigits: maxFractionDigits })).replace(/\./g, '٫');
 }
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -66,7 +72,7 @@ export function whatsappLink(phone: string, text: string): string {
 
 /** Quantities with thousands separators: 1,500 جرام not 1500. */
 export function qty(value: number): string {
-  return value.toLocaleString('en-US', { maximumFractionDigits: 3 });
+  return num(value, 3);
 }
 
 const ARABIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];

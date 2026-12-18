@@ -35,4 +35,12 @@ interface ErpClient
 
     /** @return array{erp_customer_id:string,name:string,credit_limit:float,balance:float} */
     public function trader(string $erpCustomerId): array;
+
+    /**
+     * Stock as the ERP sees it: product × warehouse, with `available` already
+     * computed from qty − reserved and the ERP's `version` counter.
+     *
+     * @return array<int,array{product_id:string,warehouse_id:string,quantity:float,reserved:float,available:float,version:?int}>
+     */
+    public function stock(?string $warehouseId = null): array;
 }
