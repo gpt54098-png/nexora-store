@@ -84,12 +84,21 @@ export default function CartPage() {
               </div>
               <div className="s-total-row">
                 <span>الشحن</span>
-                <span>يتحدد حسب المنطقة</span>
+                <span>من {formatMoney(30)} — حسب المنطقة</span>
               </div>
               <div className="s-total-row s-total-row--strong">
-                <span>الإجمالي</span>
+                <span>الإجمالي قبل الشحن</span>
                 <span>{formatMoney(total)}</span>
               </div>
+              <p className="s-note">
+                <a
+                  href="/store/checkout"
+                  onClick={(event) => { event.preventDefault(); go('/store/checkout'); }}
+                >
+                  شوف جدول التوصيل كامل
+                </a>
+                {' '}— كل منطقة بشحنها وحدها الأدنى.
+              </p>
 
               <button className="s-btn s-btn--gold s-btn--lg s-btn--block" type="button" onClick={() => go('/store/checkout')}>
                 كمّل للدفع <IconArrow size={16} />

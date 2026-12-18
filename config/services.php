@@ -14,6 +14,17 @@ return [
     |
     */
 
+    /*
+     * Where the money lands. Card is deferred by Bilal's decision (١٨/١٢/٢٠٢٦) but the
+     * method list is built so adding it later is one entry, not a redesign.
+     * An empty number means "not ready yet": the screen shows the method as not ready
+     * instead of hiding it, and an order cannot be placed against it.
+     */
+    'payments' => [
+        'vodafone_cash' => env('PAYMENT_VODAFONE_CASH'),
+        'instapay' => env('PAYMENT_INSTAPAY'),
+    ],
+
     'erp' => [
         'enabled' => env('ERP_ENABLED', false),
         'base_url' => env('ERP_BASE_URL'),

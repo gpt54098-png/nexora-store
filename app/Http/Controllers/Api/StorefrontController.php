@@ -57,6 +57,46 @@ class StorefrontController extends Controller
     }
 
     /** A customer places an order from the store. Same engine as the dashboard. */
+    /**
+     * The delivery table the buyer sees before committing: every area with its fee, its
+     * free-delivery threshold, its minimum order and its delivery window.
+     */
+    public function deliveryZones()
+    {
+        $zones = \App\Models\ShippingZone::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn ($zone) => [
+                'id' => $zone->id,
+                'name' => $zone->name,
+                'fee' => (float) $zone->fee,
+                'free_over' => $zone->free_over !== null ? (float) $zone->free_over : null,
+                'min_order' => (float) $zone->min_order,
+                'delivery_time' => $zone->delivery_time,
+            ]);
+
+        return response()->json(['zones' => $zones]);
+    }
+
+    /**
+     * Payment methods as they really are. A method with no number behind it is returned
+     * with `available: false` and its number as null — the screen shows it as not ready
+     * instead of hiding it.
+     */
+    public function paymentMethods()
+    {
+        $methods = [
+            ['key' => 'cash', 'label' => 'الدفع عند الاستلام', 'number' => null],
+            ['key' => 'vodafone_cash', 'label' => 'فودافون كاش', 'number' => config('services.payments.vodafone_cash')],
+            ['key' => 'instapay', 'label' => 'إنستاباي', 'number' => config('services.payments.instapay')],
+        ];
+
+        return response()->json(['methods' => array_map(fn ($method) => $method + [
+            'available' => $method['key'] === 'cash' || (bool) $method['number'],
+        ], $methods)]);
+    }
+
     public function order(Request $request, CheckoutService $checkout)
     {
         $data = $request->validate([
@@ -64,7 +104,8 @@ class StorefrontController extends Controller
             'phone' => ['required', 'string', 'max:32'],
             'address' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:500'],
-            'payment_method' => ['nullable', Rule::in(['cash', 'wallet'])],
+            'payment_method' => ['nullable', Rule::in(['cash', 'vodafone_cash', 'instapay'])],
+            'is_occasion' => ['nullable', 'boolean'],
             'shipping_zone_id' => ['nullable', 'integer', 'exists:shipping_zones,id'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
@@ -86,6 +127,16 @@ class StorefrontController extends Controller
                 'total' => $result['order']->total,
                 'status' => $result['order']->status,
                 'sync_state' => $result['order']->sync_state,
+                'confirmation' => [
+                    'required' => (bool) $result['order']->confirmation_required,
+                    'channel' => $result['order']->confirmation_channel,
+                    'status' => $result['order']->confirmation_status,
+                ],
+                'deposit' => $result['order']->deposit_required ? [
+                    'percent' => $result['order']->deposit_percent,
+                    'amount' => $result['order']->deposit_amount,
+                    'status' => $result['order']->deposit_status,
+                ] : null,
                 'invoice' => $result['order']->invoice_number ? [
                     'number' => $result['order']->invoice_number,
                     'status' => $result['order']->invoice_status,
@@ -123,6 +174,16 @@ class StorefrontController extends Controller
                     'quantity_base' => (float) $item->quantity_base,
                     'line_total' => (float) $item->line_total,
                 ]),
+                'confirmation' => [
+                    'required' => (bool) $order->confirmation_required,
+                    'channel' => $order->confirmation_channel,
+                    'status' => $order->confirmation_status,
+                ],
+                'deposit' => $order->deposit_required ? [
+                    'percent' => $order->deposit_percent,
+                    'amount' => $order->deposit_amount,
+                    'status' => $order->deposit_status,
+                ] : null,
                 'invoice' => $order->invoice_number ? [
                     'number' => $order->invoice_number,
                     'status' => $order->invoice_status,

@@ -50,6 +50,7 @@ final class OrderService
                 'address' => $payload['address'] ?? null,
                 'shipping_zone_id' => $payload['shipping_zone_id'] ?? null,
                 'payment_method' => $payload['payment_method'] ?? 'cash',
+                'is_occasion' => (bool) ($payload['is_occasion'] ?? false),
                 'notes' => $payload['notes'] ?? null,
             ]);
 
@@ -79,6 +80,18 @@ final class OrderService
 
             $subtotal = round((float) $order->items()->sum('line_total'), 2);
             $shipping = $this->shippingFee($payload, $subtotal);
+
+            // The same delivery rules as the ERP path: the area's minimum is a real refusal,
+            // and a cash order is not dispatched without a WhatsApp confirmation.
+            $quote = app(DeliveryService::class)->quote($payload['shipping_zone_id'] ?? null, $subtotal);
+            app(DeliveryService::class)->assertMinimum($quote);
+
+            $needsConfirmation = ($payload['payment_method'] ?? 'cash') === 'cash' || (bool) ($payload['is_occasion'] ?? false);
+            $order->update([
+                'confirmation_required' => $needsConfirmation,
+                'confirmation_channel' => $needsConfirmation ? 'whatsapp' : null,
+                'confirmation_status' => $needsConfirmation ? 'pending' : 'none',
+            ]);
             $discount = round((float) ($payload['discount'] ?? 0), 2);
             $total = round($subtotal + $shipping - $discount, 2);
 
@@ -92,6 +105,15 @@ final class OrderService
                 'discount' => $discount,
                 'total' => $total,
             ]);
+
+            if ((bool) ($payload['is_occasion'] ?? false)) {
+                $order->update([
+                    'deposit_required' => true,
+                    'deposit_percent' => DeliveryService::OCCASION_DEPOSIT_PERCENT,
+                    'deposit_amount' => app(DeliveryService::class)->depositFor($total),
+                    'deposit_status' => 'pending',
+                ]);
+            }
 
             if ($order->payment_method === 'credit' && $trader) {
                 $this->assertCredit($trader, $total);

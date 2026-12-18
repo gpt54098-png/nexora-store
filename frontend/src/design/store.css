@@ -1349,3 +1349,57 @@
   .s-buybar__meta { flex: 0 0 auto; max-width: 45%; min-width: 92px; }
   .s-buybar__cta { flex: 1 1 auto; min-width: 0; }
 }
+
+/* ---- delivery zones + payment methods ---------------------------------- */
+.s-zones { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.s-zone {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-lg);
+  cursor: pointer;
+  transition: border-color var(--t-fast), background var(--t-fast);
+}
+.s-zone input { position: absolute; opacity: 0; pointer-events: none; }
+.s-zone.is-on { border-color: var(--s-ink); background: var(--s-bg-alt); }
+.s-zone__name { font-weight: 600; color: var(--s-ink); }
+.s-zone__fee { font-family: var(--f-display); font-size: 1.125rem; color: var(--s-ink); justify-self: end; }
+.s-zone__meta { font-size: var(--fs-xs); color: var(--s-ink-soft); }
+.s-zone__time { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--s-ink-muted); }
+
+.s-pay { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.s-pay__card {
+  display: grid;
+  gap: 2px;
+  padding: var(--sp-3);
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-lg);
+  cursor: pointer;
+  transition: border-color var(--t-fast), background var(--t-fast);
+}
+.s-pay__card input { position: absolute; opacity: 0; pointer-events: none; }
+.s-pay__card.is-on { border-color: var(--s-ink); background: var(--s-bg-alt); }
+.s-pay__card.is-off { opacity: 0.55; cursor: not-allowed; border-style: dashed; }
+.s-pay__label { font-weight: 600; color: var(--s-ink); font-size: var(--fs-sm); }
+.s-pay__number { font-size: var(--fs-xs); color: var(--s-ink-soft); }
+
+.s-check { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) 0; }
+.s-check input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--s-gold-ink); }
+.s-occasion strong { display: block; font-size: var(--fs-sm); color: var(--s-ink); }
+
+.s-receipt__ask {
+  display: grid;
+  gap: 2px;
+  margin: var(--sp-4) 0;
+  padding: var(--sp-4);
+  border-top: 1px solid var(--s-line);
+  border-bottom: 1px solid var(--s-line);
+}
+.s-receipt__ask strong { font-family: var(--f-display); font-size: 1.5rem; color: var(--s-ink); }
+
+@media (max-width: 767px) {
+  .s-pay { grid-template-columns: 1fr; }
+}
+.s-pay__number--plain { color: var(--s-ink-muted); }

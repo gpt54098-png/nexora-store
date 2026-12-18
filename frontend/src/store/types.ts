@@ -54,3 +54,19 @@ export type TrackedOrder = {
   items: { name: string; quantity_base: number; line_total: number }[];
   invoice: { number: string; status: string; url: string | null } | null;
 };
+
+export type DeliveryZone = {
+  id: number;
+  name: string;
+  fee: number;
+  free_over: number | null;
+  min_order: number;
+  delivery_time: string | null;
+};
+
+export type PaymentMethod = {
+  key: string;
+  label: string;
+  number: string | null;
+  available: boolean;
+};

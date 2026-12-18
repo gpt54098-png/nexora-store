@@ -35,11 +35,14 @@ final class CheckoutService
     public function __construct(
         private readonly OrderService $orders,
         private readonly ErpClient $erp,
+        private readonly DeliveryService $delivery = new DeliveryService,
     ) {}
 
     /** @return array{order:Order,state:string,http:int,message:string} */
     public function place(array $payload, ?User $user = null): array
     {
+        $this->assertPaymentMethodUsable((string) ($payload['payment_method'] ?? 'cash'));
+
         if (! config('services.erp.enabled')) {
             $order = $this->orders->create($payload, $user);
 
@@ -55,6 +58,8 @@ final class CheckoutService
         if (! $trader && $user) {
             $trader = Trader::query()->where('user_id', $user->id)->first();
         }
+
+        $paymentMethod = (string) ($payload['payment_method'] ?? 'cash');
 
         $lines = $this->orders->quote($payload['items'], $trader);
 
@@ -77,9 +82,23 @@ final class CheckoutService
 
         $externalId = (string) Str::ulid();
 
-        $order = DB::transaction(function () use ($payload, $lines, $externalId, $trader) {
-            $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
+        $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
 
+        // Delivery is charged by the store: the ERP's order body carries product lines only,
+        // so the fee is recorded here and shown to the buyer (see ADR-006).
+        $quote = $this->delivery->quote($payload['shipping_zone_id'] ?? null, $subtotal);
+        $this->delivery->assertMinimum($quote);
+
+        $shipping = $quote['fee'];
+        $total = round($subtotal + $shipping, 2);
+        $isOccasion = (bool) ($payload['is_occasion'] ?? false);
+
+        // Cash on delivery is not dispatched on the strength of a web form: it needs a
+        // WhatsApp confirmation. An occasion order also takes a deposit.
+        $needsConfirmation = $paymentMethod === 'cash' || $isOccasion;
+        $depositAmount = $isOccasion ? $this->delivery->depositFor($total) : null;
+
+        $order = DB::transaction(function () use ($payload, $lines, $externalId, $trader, $subtotal, $shipping, $total, $paymentMethod, $isOccasion, $needsConfirmation, $depositAmount) {
             $order = Order::create([
                 'number' => 'TMP-'.$externalId,
                 'external_id' => $externalId,
@@ -92,8 +111,17 @@ final class CheckoutService
                 'address' => $payload['address'] ?? null,
                 'shipping_zone_id' => $payload['shipping_zone_id'] ?? null,
                 'subtotal' => $subtotal,
-                'total' => $subtotal,
-                'payment_method' => $payload['payment_method'] ?? 'cash',
+                'shipping_fee' => $shipping,
+                'total' => $total,
+                'payment_method' => $paymentMethod,
+                'is_occasion' => $isOccasion,
+                'confirmation_required' => $needsConfirmation,
+                'confirmation_channel' => $needsConfirmation ? 'whatsapp' : null,
+                'confirmation_status' => $needsConfirmation ? 'pending' : 'none',
+                'deposit_required' => $isOccasion,
+                'deposit_percent' => $isOccasion ? DeliveryService::OCCASION_DEPOSIT_PERCENT : null,
+                'deposit_amount' => $depositAmount,
+                'deposit_status' => $isOccasion ? 'pending' : 'none',
                 'notes' => $payload['notes'] ?? null,
             ]);
 
@@ -192,6 +220,21 @@ final class CheckoutService
 
             return $row;
         }, 3);
+    }
+
+    /**
+     * A payment method with no number behind it cannot take money, so it cannot take an
+     * order either. The screen shows it as not ready; this is the server saying the same.
+     */
+    private function assertPaymentMethodUsable(string $method): void
+    {
+        if (! in_array($method, ['cash', 'vodafone_cash', 'instapay', 'credit'], true)) {
+            throw new BusinessException('طريقة الدفع دي مش متاحة.');
+        }
+
+        if (in_array($method, ['vodafone_cash', 'instapay'], true) && ! config('services.payments.'.$method)) {
+            throw new BusinessException('طريقة الدفع دي لسه ما اشتغلتش — اختار الدفع عند الاستلام دلوقتي.');
+        }
     }
 
     /** Send (or re-send) a pending order to the ERP. Safe to call twice. */

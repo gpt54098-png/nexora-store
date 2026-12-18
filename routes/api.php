@@ -19,6 +19,8 @@ Route::post('/auth/login', [AuthController::class, 'login']);
 Route::get('/store/categories', [StorefrontController::class, 'categories']);
 Route::get('/store/products', [StorefrontController::class, 'products']);
 Route::get('/store/products/{product}', [StorefrontController::class, 'show']);
+Route::get('/store/delivery-zones', [StorefrontController::class, 'deliveryZones']);
+Route::get('/store/payment-methods', [StorefrontController::class, 'paymentMethods']);
 Route::post('/store/orders', [StorefrontController::class, 'order']);
 Route::get('/store/orders/{number}', [StorefrontController::class, 'track']);
 

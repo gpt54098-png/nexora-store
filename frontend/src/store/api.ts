@@ -1,4 +1,4 @@
-import type { Category, Product, TrackedOrder } from './types';
+import type { Category, DeliveryZone, PaymentMethod, Product, TrackedOrder } from './types';
 
 const BASE = '/api/store';
 
@@ -30,10 +30,16 @@ export const storeApi = {
     return body as { order: TrackedOrder };
   },
 
+  deliveryZones: async (): Promise<{ zones: DeliveryZone[] }> => get('/delivery-zones'),
+  paymentMethods: async (): Promise<{ methods: PaymentMethod[] }> => get('/payment-methods'),
   placeOrder: async (payload: {
     customer_name: string;
     phone: string;
     address?: string;
+    notes?: string;
+    shipping_zone_id?: number | null;
+    payment_method?: string;
+    is_occasion?: boolean;
     items: { product_id: number; unit: string; quantity: number }[];
   }) => {
     const response = await fetch(`${BASE}/orders`, {
@@ -45,7 +51,15 @@ export const storeApi = {
     if (!response.ok) {
       throw new Error(body?.message ?? 'مش قادر أسجّل الأوردر دلوقتي.');
     }
-    return body as { order: { number: string; total: number }; message: string };
+    return body as {
+      order: {
+        number: string;
+        total: number;
+        confirmation?: { required: boolean; channel: string | null; status: string };
+        deposit?: { percent: number; amount: number; status: string } | null;
+      };
+      message: string;
+    };
   },
 };
 

@@ -40,6 +40,8 @@ Copy `.env.example` and fill it in. The ERP block is the part that matters here.
 | `DB_*` | MySQL 8 database | `DB_PASSWORD` **yes** | |
 | `SESSION_DRIVER` / `CACHE_STORE` / `QUEUE_CONNECTION` | `database` | no | needs `php artisan migrate` to have run |
 | `WHATSAPP_DRIVER` | `log` until a provider is chosen | no | |
+| `PAYMENT_VODAFONE_CASH` | the collection number | no | empty = the method shows as "not ready" and cannot take an order |
+| `PAYMENT_INSTAPAY` | the collection number | no | same |
 | `ERP_ENABLED` | `true` | no | the switch that makes the store talk to the ERP at all |
 | `ERP_BASE_URL` | `https://nexora-erp-staging-production.up.railway.app` | no | public, safe to write down |
 | `ERP_API_KEY` | from the ERP agent | **yes** | never in git, never in a message, never in a log |
@@ -62,6 +64,7 @@ composer install --no-dev --optimize-autoloader
 cp .env.example .env          # then fill it in from §2, including the three secrets
 php artisan key:generate
 php artisan migrate --force
+php artisan db:seed --class=DeliveryZonesSeeder --force   # the four delivery areas
 cd frontend && npm ci && npm run build && cd ..
 php artisan config:cache && php artisan route:cache
 ```
@@ -90,7 +93,13 @@ Run these on the deployed box, in this order. Each one reads the live value, not
    `php artisan schedule:list` → `nexora:sync-orders` every 5 minutes,
    `nexora:sync-invoices` hourly.
 
-4. **The three gate checks, over the internet, with the deployed key**
+4. **Delivery and payment read back correctly**
+   `curl -sS https://<store>/api/store/delivery-zones` → four areas with the fees,
+   thresholds and minimums from ADR-006.
+   `curl -sS https://<store>/api/store/payment-methods` → `cash` available; Vodafone Cash
+   and InstaPay available only once their numbers are set.
+
+5. **The three gate checks, over the internet, with the deployed key**
    ```bash
    php artisan nexora:verify-erp
    ```
