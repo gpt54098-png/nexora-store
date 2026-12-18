@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { arMoney, toArabicDigits } from '../format';
-import { Footer, Header, MobileTabBar, formatMoney, go } from './parts';
+import { Footer, Header, MobileTabBar, formatMoney, go, useStoreContact } from './parts';
 import { IconCheck } from './icons';
 import { readOrders, readProfile, saveProfile } from './profile';
 
 export default function Account() {
+  const contact = useStoreContact();
   const [profile, setProfile] = useState(readProfile());
   const [saved, setSaved] = useState(false);
   const orders = readOrders();
@@ -86,7 +87,11 @@ export default function Account() {
             <h2 className="s-cta__title" style={{ fontSize: 'var(--fs-h2)' }}>عندك محل؟ اطلب أسعار جملة</h2>
             <p className="s-cta__text">حساب تجاري بأسعار جملة وحد ائتمان وكشف حساب شهري.</p>
           </div>
-          <a className="s-btn s-btn--primary" href="https://wa.me/201000000000" style={{ justifySelf: 'start' }}>اطلب حساب تاجر</a>
+          {contact.whatsapp ? (
+            <a className="s-btn s-btn--primary" href={`https://wa.me/${contact.whatsapp.replace(/\D/g, '')}`} style={{ justifySelf: 'start' }}>اطلب حساب تاجر</a>
+          ) : (
+            <span className="s-note">رقم الواتساب بيتسجل قريب — تقدر تطلب حساب تاجر من الفرع.</span>
+          )}
         </div>
 
         <p className="s-note" style={{ marginTop: 'var(--sp-6)' }}>

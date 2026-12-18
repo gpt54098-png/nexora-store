@@ -127,7 +127,7 @@ type StoreContact = { phone: string | null; whatsapp: string | null; hours: stri
  * configured the line is not rendered. A placeholder phone in a footer is a number a
  * customer might actually call.
  */
-export function Footer() {
+export function useStoreContact(): StoreContact {
   const [contact, setContact] = useState<StoreContact>({ phone: null, whatsapp: null, hours: null });
 
   useEffect(() => {
@@ -140,6 +140,12 @@ export function Footer() {
       .catch(() => undefined);
     return () => { live = false; };
   }, []);
+
+  return contact;
+}
+
+export function Footer() {
+  const contact = useStoreContact();
 
   return (
     <footer className="s-footer">

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { storeApi, imageUrl } from './api';
 import type { Category, Product } from './types';
-import { Footer, formatMoney, go, Header, MobileTabBar, ProductCard, SectionLink, TrustRow } from './parts';
+import { Footer, formatMoney, go, Header, MobileTabBar, ProductCard, SectionLink, TrustRow, useStoreContact } from './parts';
 import { arNum } from '../format';
 import { useReveal } from './useReveal';
 import { IconArrow, IconCheck } from './icons';
 
 export default function Home() {
+  const contact = useStoreContact();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   useReveal();
@@ -221,9 +222,13 @@ export default function Home() {
                 <li><IconCheck size={16} /> فاتورة ضريبية من نظام الحسابات</li>
                 <li><IconCheck size={16} /> توصيل على المحل أو المخزن</li>
               </ul>
-              <a className="s-btn s-btn--primary s-btn--lg" href="https://wa.me/201000000000" style={{ justifySelf: 'start' }}>
-                اطلب حساب تاجر
-              </a>
+              {contact.whatsapp ? (
+                <a className="s-btn s-btn--primary s-btn--lg" href={`https://wa.me/${contact.whatsapp.replace(/\D/g, '')}`} style={{ justifySelf: 'start' }}>
+                  اطلب حساب تاجر
+                </a>
+              ) : (
+                <span className="s-note">طلب حساب التاجر بيتفتح مع رقم الواتساب — قريب.</span>
+              )}
             </div>
           </div>
         </div>
