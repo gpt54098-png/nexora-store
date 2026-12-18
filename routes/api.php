@@ -7,11 +7,17 @@ use App\Http\Controllers\Api\ImportController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\StockController;
+use App\Http\Controllers\Api\StorefrontController;
 use App\Http\Controllers\Api\TraderController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class);
 Route::post('/auth/login', [AuthController::class, 'login']);
+
+// Public storefront — no login.
+Route::get('/store/categories', [StorefrontController::class, 'categories']);
+Route::get('/store/products', [StorefrontController::class, 'products']);
+Route::get('/store/products/{product}', [StorefrontController::class, 'show']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
