@@ -187,7 +187,17 @@ class StorefrontController extends Controller
     /** 250 stays 250 — only decimal zeros are trimmed (250.00 → 250, not 25). */
     private function number(float $value): string
     {
-        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
+        return $this->arabicDigits(rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.'));
+    }
+
+    /** Labels the customer reads carry Arabic-Indic digits, same as the front end. */
+    private function arabicDigits(string $value): string
+    {
+        return str_replace(
+            ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+            ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'],
+            $value,
+        );
     }
 
     /** ربع / نص / كيلو / وزن حر — كل سعر محسوب على السيرفر. */

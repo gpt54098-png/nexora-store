@@ -34,6 +34,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/products/{product}', [ProductController::class, 'update']);
     Route::post('/products/{product}/deactivate', [ProductController::class, 'deactivate']);
     Route::post('/products/{product}/image', [ProductController::class, 'uploadImage']);
+    Route::post('/products/{product}/images', [ProductController::class, 'uploadImages']);
+    Route::delete('/products/{product}/images', [ProductController::class, 'deleteImage']);
 
     Route::get('/stock', [StockController::class, 'index']);
     Route::get('/stock/moves', [StockController::class, 'moves']);

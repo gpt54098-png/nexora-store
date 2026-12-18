@@ -119,6 +119,18 @@ export const api = {
     return request<{ product: any }>(`/products/${productId}/image`, { method: 'POST', body });
   },
 
+  uploadImages: (productId: number, files: File[]) => {
+    const body = new FormData();
+    files.forEach((file) => body.append('images[]', file));
+    return request<{ product: any }>(`/products/${productId}/images`, { method: 'POST', body });
+  },
+
+  deleteImage: (productId: number, path: string) =>
+    request<{ product: any }>(`/products/${productId}/images`, {
+      method: 'DELETE',
+      body: JSON.stringify({ path }),
+    }),
+
   createProduct: (payload: Record<string, unknown>) =>
     request<{ product: any }>('/products', { method: 'POST', body: JSON.stringify(payload) }),
 

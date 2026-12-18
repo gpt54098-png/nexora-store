@@ -27,6 +27,9 @@ export default function Account() {
             <p className="s-results-count" style={{ marginTop: 'var(--sp-2)' }}>
               الاسم والموبايل والعنوان بيتحفظوا على الجهاز ده وبيملّوا فورم الطلب تلقائيًا.
             </p>
+            <p className="s-note" style={{ marginTop: 'var(--sp-2)' }}>
+              البيانات محفوظة على المتصفح ده بس — مش على السيرفر، ومش هتلاقيها من جهاز تاني.
+            </p>
           </div>
         </div>
 

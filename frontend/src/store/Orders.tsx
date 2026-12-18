@@ -59,6 +59,9 @@ export default function Orders() {
             <p className="s-results-count" style={{ marginTop: 'var(--sp-2)' }}>
               اكتب رقم الأوردر والموبايل اللي طلبت بيه.
             </p>
+            <p className="s-note" style={{ marginTop: 'var(--sp-2)' }}>
+              قايمة «طلبات على الجهاز ده» محفوظة على المتصفح ده بس — لو فتحت من تليفون تاني، اكتب رقم الأوردر والموبايل.
+            </p>
           </div>
         </div>
 

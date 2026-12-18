@@ -80,9 +80,10 @@ export function toArabicDigits(input: string | number): string {
   return String(input).replace(/[0-9]/g, (digit) => ARABIC_DIGITS[Number(digit)]);
 }
 
-/** 1234.5 → ١,٢٣٤.٥ (Latin separators, Arabic digits — the Egyptian convention). */
+/** 1234.5 → ١,٢٣٤٫٥ (Arabic decimal mark, Latin thousands separator). */
 export function arNum(value: number, maxFractionDigits = 2): string {
-  return toArabicDigits(value.toLocaleString('en-US', { maximumFractionDigits: maxFractionDigits }));
+  return toArabicDigits(value.toLocaleString('en-US', { maximumFractionDigits: maxFractionDigits }))
+    .replace(/\./g, '٫');
 }
 
 /** 480 → ٤٨٠ ج.م */

@@ -166,28 +166,70 @@ export default function Products() {
               {products.map((product) => (
                 <tr key={product.id}>
                   <td>
-                    <label className="thumb-upload" title="ارفع صورة الصنف">
-                      {product.image_path ? (
-                        <img src={product.image_path} alt={product.name} />
-                      ) : (
-                        <span className="thumb-empty">صورة</span>
-                      )}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={async (event) => {
-                          const file = event.target.files?.[0];
-                          if (!file) return;
-                          try {
-                            await api.uploadImage(product.id, file);
-                            setSaved(`تم تحديث صورة «${product.name}» (مربعة ٨٠٠×٨٠٠).`);
-                            await load();
-                          } catch (problem) {
-                            setError(problem instanceof Error ? problem.message : 'مش قادر أرفع الصورة.');
-                          }
-                        }}
-                      />
-                    </label>
+                    <div className="thumb-stack">
+                      <label className="thumb-upload" title="الصورة الرئيسية">
+                        {product.image_path ? (
+                          <img src={product.image_path} alt={product.name} />
+                        ) : (
+                          <span className="thumb-empty">صورة</span>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={async (event) => {
+                            const file = event.target.files?.[0];
+                            if (!file) return;
+                            try {
+                              await api.uploadImage(product.id, file);
+                              setSaved(`تم تحديث الصورة الرئيسية لـ«${product.name}» (٨٠٠×٨٠٠).`);
+                              await load();
+                            } catch (problem) {
+                              setError(problem instanceof Error ? problem.message : 'مش قادر أرفع الصورة.');
+                            }
+                          }}
+                        />
+                      </label>
+
+                      {(product.gallery ?? []).map((path: string) => (
+                        <span className="thumb-mini" key={path}>
+                          <img src={path} alt="" />
+                          <button
+                            type="button"
+                            title="احذف الصورة"
+                            onClick={async () => {
+                              try {
+                                await api.deleteImage(product.id, path);
+                                await load();
+                              } catch (problem) {
+                                setError(problem instanceof Error ? problem.message : 'مش قادر أحذف الصورة.');
+                              }
+                            }}
+                          >
+                            ✕
+                          </button>
+                        </span>
+                      ))}
+
+                      <label className="thumb-add" title="أضف صور للجاليري">
+                        +
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          onChange={async (event) => {
+                            const files = Array.from(event.target.files ?? []);
+                            if (files.length === 0) return;
+                            try {
+                              await api.uploadImages(product.id, files);
+                              setSaved(`تمت إضافة ${files.length} صورة لـ«${product.name}».`);
+                              await load();
+                            } catch (problem) {
+                              setError(problem instanceof Error ? problem.message : 'مش قادر أرفع الصور.');
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
                   </td>
                   <td style={{ fontWeight: 600 }}>{product.name}</td>
                   <td className="muted">{product.sale_mode === 'weight' ? 'بالوزن' : 'بالقطعة'}</td>

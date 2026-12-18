@@ -49,7 +49,7 @@ class ProductController extends Controller
     }
 
     /**
-     * Product photo: square crop, resized to 800px, saved as JPEG.
+     * Main product photo: square crop, resized to 800px, saved as JPEG.
      * The file lives on the server; only the path goes in the database.
      */
     public function uploadImage(Request $request, Product $product)
@@ -58,7 +58,77 @@ class ProductController extends Controller
             'image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
         ]);
 
-        $source = @imagecreatefromstring(file_get_contents($request->file('image')->getRealPath()));
+        $path = $this->storeImage($request->file('image'), $product);
+
+        // Remove the previous photo so old files don't pile up.
+        if ($product->image_path && str_starts_with($product->image_path, '/storage/products/')) {
+            @unlink(storage_path('app/public/products/'.basename($product->image_path)));
+        }
+
+        $product->update(['image_path' => $path]);
+
+        return response()->json(['product' => $product->fresh('stock')]);
+    }
+
+    /**
+     * Extra angles for the gallery. A chocolate shop photographs the same bar from
+     * several sides, so the upload accepts several files at once and keeps them in
+     * order. The first upload becomes the main photo when there is none.
+     */
+    public function uploadImages(Request $request, Product $product)
+    {
+        $request->validate([
+            'images' => ['required', 'array', 'max:8'],
+            'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+        ]);
+
+        $gallery = $product->gallery ?? [];
+        $main = $product->image_path;
+
+        foreach ($request->file('images') as $file) {
+            $path = $this->storeImage($file, $product);
+
+            if (! $main) {
+                $main = $path;
+            } else {
+                $gallery[] = $path;
+            }
+        }
+
+        $product->update([
+            'image_path' => $main,
+            'gallery' => array_slice(array_values(array_unique($gallery)), 0, 8),
+        ]);
+
+        return response()->json(['product' => $product->fresh('stock')]);
+    }
+
+    /** Remove one gallery photo. Removing the main one promotes the next photo. */
+    public function deleteImage(Request $request, Product $product)
+    {
+        $data = $request->validate(['path' => ['required', 'string']]);
+
+        $gallery = array_values(array_filter($product->gallery ?? [], fn ($item) => $item !== $data['path']));
+        $main = $product->image_path;
+
+        if ($main === $data['path']) {
+            $main = $gallery[0] ?? null;
+            $gallery = array_slice($gallery, $main === ($gallery[0] ?? null) ? 1 : 0);
+        }
+
+        if (str_starts_with($data['path'], '/storage/products/')) {
+            @unlink(storage_path('app/public/products/'.basename($data['path'])));
+        }
+
+        $product->update(['image_path' => $main, 'gallery' => $gallery ?: null]);
+
+        return response()->json(['product' => $product->fresh('stock')]);
+    }
+
+    /** Square 800px JPEG, named per product. */
+    private function storeImage($file, Product $product): string
+    {
+        $source = @imagecreatefromstring(file_get_contents($file->getRealPath()));
 
         if (! $source) {
             throw new \App\Exceptions\BusinessException('الصورة مش مقروءة. جرّب JPG أو PNG.');
@@ -67,6 +137,7 @@ class ProductController extends Controller
         $width = imagesx($source);
         $height = imagesy($source);
         $side = min($width, $height);
+
         $crop = imagecrop($source, [
             'x' => (int) (($width - $side) / 2),
             'y' => (int) (($height - $side) / 2),
@@ -81,17 +152,10 @@ class ProductController extends Controller
             mkdir($directory, 0775, true);
         }
 
-        $filename = 'product-'.$product->id.'-'.now()->timestamp.'.jpg';
+        $filename = 'product-'.$product->id.'-'.now()->timestamp.'-'.substr(bin2hex(random_bytes(3)), 0, 5).'.jpg';
         imagejpeg($square, $directory.'/'.$filename, 82);
 
-        // Remove the previous photo so old files don't pile up.
-        if ($product->image_path && str_starts_with($product->image_path, '/storage/products/')) {
-            @unlink($directory.'/'.basename($product->image_path));
-        }
-
-        $product->update(['image_path' => '/storage/products/'.$filename]);
-
-        return response()->json(['product' => $product->fresh('stock')]);
+        return '/storage/products/'.$filename;
     }
 
     public function categories()
