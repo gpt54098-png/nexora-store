@@ -38,6 +38,7 @@ class VerifyErpCommand extends Command
         {--warehouse= : warehouse id when the ERP has more than one}
         {--qty=1 : quantity for checks 1 and 3}
         {--mode= : draft_confirm or confirm_now (default: the configured order mode)}
+        {--customer= : ERP customer id (GUID) to bind a store trader to; required by the ERP}
         {--create-product : create the store-side product row when the ERP product has none}
         {--price=100 : retail price for a product created with --create-product}
         {--json : print the result as JSON}';
@@ -58,6 +59,17 @@ class VerifyErpCommand extends Command
 
             return self::FAILURE;
         }
+
+        $customer = trim((string) $this->option('customer'));
+
+        if ($customer === '') {
+            $this->error('محتاج --customer=<ERP customer GUID>: الـERP بيرفض أي أوردر من غير customerId.');
+            $this->line('مثال: --customer=01a27ce7-def0-75df-a770-a39579e82904');
+
+            return self::FAILURE;
+        }
+
+        $trader = $this->resolveTrader($customer);
 
         $product = $this->resolveProduct();
 
@@ -96,6 +108,7 @@ class VerifyErpCommand extends Command
         );
 
         $this->line('ERP: '.$baseUrl.'  |  mode: '.$mode.'  |  صنف: '.$product->name.' (erp '.$product->erp_product_id.')');
+        $this->line('عميل الـERP: '.$customer.'  |  تاجر الستور: #'.$trader->id.' '.$trader->name);
 
         try {
             $before = $this->stockOf($erp, $product, $warehouse);
@@ -119,20 +132,20 @@ class VerifyErpCommand extends Command
             return self::FAILURE;
         }
 
-        $this->checkConfirmationSucceeds($erp, $product, $qty, $warehouse, $before);
-        $this->checkRefusalLeavesNothing($erp, $product, $qty, $warehouse);
-        $this->checkRetryAfterLostReply($erp, $product, $qty, $warehouse);
+        $this->checkConfirmationSucceeds($erp, $product, $qty, $warehouse, $before, $trader->id);
+        $this->checkRefusalLeavesNothing($erp, $product, $qty, $warehouse, $trader->id);
+        $this->checkRetryAfterLostReply($erp, $product, $qty, $warehouse, $trader->id);
 
         return $this->report();
     }
 
     /** Check 1 — the happy path, with the ERP's own stock numbers as proof. */
-    private function checkConfirmationSucceeds(ErpClient $erp, Product $product, float $qty, ?string $warehouse, array $before): void
+    private function checkConfirmationSucceeds(ErpClient $erp, Product $product, float $qty, ?string $warehouse, array $before, int $traderId): void
     {
         $checkout = $this->checkout($erp);
 
         try {
-            $result = $checkout->place($this->payload($product, $qty, 'تأكيد كامل'));
+            $result = $checkout->place($this->payload($product, $qty, 'تأكيد كامل', $traderId));
         } catch (\Throwable $e) {
             $this->record('١) تأكيد ناجح من الأول للآخر', false, ['الخطأ' => $e->getMessage()], null, $before, null);
 
@@ -159,7 +172,7 @@ class VerifyErpCommand extends Command
     }
 
     /** Check 2 — refused for stock: no partial order, no orphan hold, stock untouched. */
-    private function checkRefusalLeavesNothing(ErpClient $erp, Product $product, float $qty, ?string $warehouse): void
+    private function checkRefusalLeavesNothing(ErpClient $erp, Product $product, float $qty, ?string $warehouse, int $traderId): void
     {
         $before = $this->safeStock($erp, $product, $warehouse);
 
@@ -173,7 +186,7 @@ class VerifyErpCommand extends Command
         $checkout = $this->checkout($erp);
 
         try {
-            $result = $checkout->place($this->payload($product, $tooMuch, 'رصيد مش كفاية'));
+            $result = $checkout->place($this->payload($product, $tooMuch, 'رصيد مش كفاية', $traderId));
         } catch (\Throwable $e) {
             $this->record('٢) رصيد مش كفاية: مفيش أوردر جزئي', false, ['الخطأ' => $e->getMessage()], null, $before, null);
 
@@ -213,7 +226,7 @@ class VerifyErpCommand extends Command
     }
 
     /** Check 3 — the ERP created the order, the reply was lost; the retry must not duplicate. */
-    private function checkRetryAfterLostReply(ErpClient $erp, Product $product, float $qty, ?string $warehouse): void
+    private function checkRetryAfterLostReply(ErpClient $erp, Product $product, float $qty, ?string $warehouse, int $traderId): void
     {
         $before = $this->safeStock($erp, $product, $warehouse);
 
@@ -226,7 +239,7 @@ class VerifyErpCommand extends Command
         $lost = $this->checkout(new LostReplyErpClient($erp));
 
         try {
-            $first = $lost->place($this->payload($product, $qty, 'رد ضايع'));
+            $first = $lost->place($this->payload($product, $qty, 'رد ضايع', $traderId));
         } catch (\Throwable $e) {
             $this->record('٣) إعادة إرسال بعد رد ضايع', false, ['الخطأ' => $e->getMessage()], null, $before, null);
 
@@ -315,7 +328,24 @@ class VerifyErpCommand extends Command
         return new CheckoutService(app(OrderService::class), $erp);
     }
 
-    private function payload(Product $product, float $qty, string $tag): array
+    /** Bind a store trader to the ERP customer id, creating one on first use. */
+    private function resolveTrader(string $erpCustomerId): \App\Models\Trader
+    {
+        $trader = \App\Models\Trader::query()->where('erp_customer_id', $erpCustomerId)->first();
+
+        if ($trader) {
+            return $trader;
+        }
+
+        return \App\Models\Trader::create([
+            'name' => 'VERIFY-ERP عميل تحقق (staging)',
+            'phone' => '01000000000',
+            'erp_customer_id' => $erpCustomerId,
+            'is_active' => true,
+        ]);
+    }
+
+    private function payload(Product $product, float $qty, string $tag, int $traderId): array
     {
         return [
             'customer_name' => 'VERIFY-ERP — '.$tag,
@@ -323,6 +353,7 @@ class VerifyErpCommand extends Command
             'address' => 'تحقق staging (ADR-005) — مش أوردر حقيقي',
             'notes' => 'ADR-005 staging verification: '.$tag,
             'channel' => 'online',
+            'trader_id' => $traderId,
             'items' => [[
                 'product_id' => $product->id,
                 'unit' => $product->sale_mode === 'weight' ? 'kilo' : 'piece',

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Trader extends Model
 {
     protected $fillable = [
-        'name', 'company_name', 'phone', 'email', 'credit_limit', 'opening_balance', 'is_active', 'user_id',
+        'name', 'company_name', 'phone', 'email', 'credit_limit', 'opening_balance', 'is_active', 'user_id', 'erp_customer_id',
     ];
 
     protected $casts = [

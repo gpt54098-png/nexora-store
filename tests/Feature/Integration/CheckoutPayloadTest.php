@@ -4,6 +4,8 @@ namespace Tests\Feature\Integration;
 
 use App\Integration\ErpClient;
 use App\Models\Product;
+use App\Models\Trader;
+use App\Models\User;
 use App\Services\StockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -68,7 +70,12 @@ class CheckoutPayloadTest extends TestCase
     public function test_the_erp_receives_its_own_product_id_not_the_store_id(): void
     {
         config()->set('services.erp.enabled', true);
+        config()->set('services.erp.warehouse_id', 'W1');
         $this->app->instance(ErpClient::class, $this->recordingClient());
+
+        $user = User::create(['name' => 'عميل', 'email' => 'p'.uniqid().'@example.test', 'password' => bcrypt('x')]);
+        Trader::create(['name' => 'عميل', 'phone' => '01000000000', 'user_id' => $user->id, 'erp_customer_id' => 'CUST-1', 'is_active' => true]);
+        $this->actingAs($user);
 
         $product = Product::create([
             'name' => 'شيكولاتة تجريبية',
@@ -90,6 +97,8 @@ class CheckoutPayloadTest extends TestCase
         $this->assertSame('8f14e45f-ceea-467a-9f0b-1b2c3d4e5f60', $line['erp_product_id']);
         $this->assertSame($product->id, $line['product_id'], 'الرقم المحلي يفضل موجود للمراجعة');
         $this->assertSame(2.0, (float) $line['quantity']);
+        $this->assertSame(100.0, (float) $line['unit_price'], 'سعر الوحدة اللي الـERP بيضرب فيه الكمية');
+        $this->assertSame('CUST-1', $this->sent[0]['erp_customer_id']);
     }
 
     public function test_the_verification_command_refuses_to_run_without_erp_credentials(): void

@@ -34,10 +34,11 @@ class HttpErpClientTest extends TestCase
         return [
             'external_id' => '01JEXTERNAL0000000000000A',
             'trader_id' => null,
+            'erp_customer_id' => 'CUST-1',
             'customer' => ['name' => 'عميل تجريبي', 'phone' => '01000000000'],
             'payment_method' => 'cash',
             'total' => 200.0,
-            'items' => [['product_id' => 5, 'erp_product_id' => 'G-5', 'unit' => 'piece', 'quantity' => 2, 'line_total' => 200.0]],
+            'items' => [['product_id' => 5, 'erp_product_id' => 'G-5', 'unit' => 'piece', 'quantity' => 2, 'unit_price' => 100.0, 'line_total' => 200.0]],
         ];
     }
 
@@ -63,7 +64,8 @@ class HttpErpClientTest extends TestCase
             && $request['warehouseId'] === 'W1'
             && $request['lines'][0]['productId'] === 'G-5'
             && (float) $request['lines'][0]['qty'] === 2.0
-            && (float) $request['lines'][0]['price'] === 200.0
+            && (float) $request['lines'][0]['price'] === 100.0
+            && $request['customerId'] === 'CUST-1'
             && ! isset($request['items']));
 
         Http::assertSent(fn ($request) => $request->url() === 'https://erp.test/sales-orders/uuid-1/confirm'
@@ -158,6 +160,73 @@ class HttpErpClientTest extends TestCase
         ]);
 
         $this->assertNull($this->client()->findOrder('NOPE'));
+    }
+
+    public function test_it_refuses_to_send_without_an_erp_customer_and_sends_nothing(): void
+    {
+        Http::fake();
+
+        $payload = $this->payload();
+        $payload['erp_customer_id'] = null;
+
+        try {
+            $this->client()->createOrder($payload, 'KEY-C');
+            $this->fail('المفروض يرفض قبل أي اتصال.');
+        } catch (ErpRejectedException $e) {
+            $this->assertSame('missing_customer', $e->reason);
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_it_refuses_to_send_a_zero_price_line(): void
+    {
+        Http::fake();
+
+        $payload = $this->payload();
+        $payload['items'][0]['unit_price'] = 0.0;
+
+        try {
+            $this->client()->createOrder($payload, 'KEY-P');
+            $this->fail('أوردر بسعر صفر مايتعرضش على الـERP.');
+        } catch (ErpRejectedException $e) {
+            $this->assertSame('invalid_price', $e->reason);
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_the_price_sent_is_the_unit_price_not_the_line_total(): void
+    {
+        Http::fake([
+            'erp.test/sales-orders' => Http::response(['id' => 'uuid-u', 'status' => 'Draft'], 201),
+            'erp.test/sales-orders/uuid-u/confirm' => Http::response(['id' => 'uuid-u', 'status' => 'Confirmed', 'total' => 200], 200),
+        ]);
+
+        // qty 2 × 100 = 200. لو بعتنا 200 كسعر وحدة، إجمالي الأوردر هيبقى 400.
+        $payload = $this->payload();
+        unset($payload['items'][0]['unit_price']);
+
+        $this->client()->createOrder($payload, 'KEY-U');
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sales-orders')
+            && (float) $request['lines'][0]['price'] === 100.0
+            && (float) $request['lines'][0]['qty'] === 2.0);
+    }
+
+    public function test_a_conflict_on_create_adopts_the_existing_erp_order(): void
+    {
+        Http::fake([
+            'erp.test/sales-orders' => Http::response(['error' => 'duplicate', 'code' => 'conflict'], 409),
+            'erp.test/sales-orders/by-external/*' => Http::response(['id' => 'uuid-x', 'no' => 'SO-X', 'status' => 'Confirmed', 'total' => 200], 200),
+        ]);
+
+        $result = $this->client()->createOrder($this->payload(), 'KEY-X');
+
+        $this->assertSame('uuid-x', $result['erp_order_id']);
+        $this->assertSame('Confirmed', $result['status']);
+        // مفيش confirm تاني على أوردر متأكد أصلاً.
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/confirm'));
     }
 
     public function test_a_400_validation_refusal_is_terminal_not_unavailable(): void

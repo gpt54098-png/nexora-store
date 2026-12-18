@@ -49,10 +49,28 @@ final class CheckoutService
             ? Trader::query()->find($payload['trader_id'])
             : null;
 
+        // The agreed identity bridge: a logged-in store customer is the ERP customer
+        // bound to their trader record. A guest has no ERP identity at all.
+        if (! $trader && $user) {
+            $trader = Trader::query()->where('user_id', $user->id)->first();
+        }
+
         $lines = $this->orders->quote($payload['items'], $trader);
 
         if (empty($lines)) {
             throw new BusinessException('الأوردر فاضي — ضيف صنف واحد على الأقل.');
+        }
+
+        // The ERP has no walk-in customer: an order without a bound customer id would be
+        // refused as "Customer not found" after the customer already paid. Refuse first.
+        if (! $trader?->erp_customer_id) {
+            throw new BusinessException('الأوردر ده محتاج عميل مربوط بنظام الحسابات. سجّل دخولك أو كلّمنا نربط حسابك الأول.');
+        }
+
+        foreach ($lines as $line) {
+            if ((float) $line['unit_price_base'] <= 0) {
+                throw new BusinessException('سعر «'.$line['product']->name.'» مش متسجل — مش هنبعت أوردر بسعر صفر.');
+            }
         }
 
         $externalId = (string) Str::ulid();
@@ -253,6 +271,7 @@ final class CheckoutService
         return [
             'external_id' => $order->external_id,
             'trader_id' => $order->trader_id,
+            'erp_customer_id' => $order->trader?->erp_customer_id,
             'customer' => [
                 'name' => $order->customer_name,
                 'phone' => $order->phone,
@@ -267,6 +286,7 @@ final class CheckoutService
                 'erp_product_id' => $erpIds[$item->product_id] ?? null,
                 'unit' => $item->unit_code,
                 'quantity' => (float) $item->quantity_base,
+                'unit_price' => (float) $item->unit_price_base,
                 'line_total' => (float) $item->line_total,
             ])->all(),
         ];

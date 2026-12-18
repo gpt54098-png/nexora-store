@@ -313,7 +313,12 @@ ERP_COMPANY_NAME=<اسم الشركة للتحقق والعرض>
 }
 ```
 
-`price` هو إجمالي السطر (`line_total`) زي ما الـERP استلمه، مش سعر الوحدة.
+`price` هو **سعر الوحدة** — الـERP بيحسب `Qty × UnitPrice` بنفسه
+(`o.Total = o.Lines.Sum(l => l.Qty * l.UnitPrice)`). لو بعتنا إجمالي السطر، كل إجمالي
+أوردر بيتضرب في كميته. مفيش حقل لإجمالي السطر في الـERP أصلاً.
+
+`customerId` **إجباري**: الـERP مالوش عميل «زائر»، وأي أوردر من غيره بيرجع
+`404 {"code":"not_found"}`. الربط عن طريق `traders.erp_customer_id`.
 `warehouseId` إجباري — الـERP بيرفض الأوردر من غيره. مفيش `customer` ولا `paymentMethod`
 في الشكل اللي الـERP قبله؛ لو محتاجهم، أسماء الحقول تيجي من الـERP.
 
@@ -323,6 +328,11 @@ ERP_COMPANY_NAME=<اسم الشركة للتحقق والعرض>
 400 { "error": "The lines field is required.", "code": "validation" }
 422 { "error": "Insufficient available stock to reserve", "code": "out_of_stock" }
 ```
+
+**`409 conflict` على إنشاء الأوردر حالة خاصة:** معناها إن الأوردر موجود بالفعل بنفس
+`externalRef` — دي بالظبط صورة «الرد الضايع». الستور بيسأل
+`GET /sales-orders/by-external/{ref}` ويتبنّى الأوردر الموجود (ولو كان Draft بيكمّل
+تأكيده) بدل ما يفشل أو يعمل أوردر تاني.
 
 `code` هو الفاصل: **أي 4xx فيه `code` = رفض نهائي** (الأوردر بيتلغي ويروح
 `failed_needs_review` ومش بيتعاد)، و**409 من غير `code` = لسه بيعالج** (يتعاد)،

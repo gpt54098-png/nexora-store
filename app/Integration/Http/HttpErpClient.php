@@ -90,9 +90,29 @@ class HttpErpClient implements ErpClient
         }
 
         // 1) Draft: the ERP records the order, reserves nothing.
-        $draft = $this->send('POST', '/sales-orders', $body, $idempotencyKey);
+        try {
+            $draft = $this->send('POST', '/sales-orders', $body, $idempotencyKey);
+            $erpOrderId = $draft['id'] ?? null;
+        } catch (ErpRejectedException $e) {
+            // 409 conflict on the draft means an order with this externalRef already
+            // exists. That is exactly what a lost reply looks like from here, so adopt
+            // the order instead of failing — never create a second one.
+            if ($e->reason !== 'conflict') {
+                throw $e;
+            }
 
-        $erpOrderId = $draft['id'] ?? null;
+            $existing = $this->findOrder((string) ($payload['external_id'] ?? ''));
+
+            if (! $existing) {
+                throw $e;
+            }
+
+            if (strtolower((string) ($existing['status'] ?? '')) === 'confirmed') {
+                return $existing;
+            }
+
+            $erpOrderId = $existing['erp_order_id'];
+        }
 
         if (! $erpOrderId) {
             throw new ErpRejectedException('validation', 'الـERP رجع أوردر من غير id.');
@@ -276,18 +296,42 @@ class HttpErpClient implements ErpClient
     {
         $warehouse = $payload['warehouse_id'] ?? $this->warehouseId;
 
-        $body = [
-            'externalRef' => $payload['external_id'] ?? null,
-            'lines' => collect($payload['items'] ?? [])->map(fn ($item) => [
-                'productId' => $item['erp_product_id'] ?? $item['product_id'],
-                'qty' => (float) ($item['quantity'] ?? 0),
-                'price' => (float) ($item['line_total'] ?? 0),
-            ])->all(),
-        ];
+        $customerId = $payload['erp_customer_id'] ?? null;
 
-        if (! empty($payload['trader_id'])) {
-            $body['customerId'] = $payload['trader_id'];
+        // The ERP keys the order on its own customer id and has no walk-in customer.
+        // Sending an order without one fails silently as "not found", so refuse here.
+        if (! $customerId) {
+            throw new ErpRejectedException('missing_customer', 'الأوردر مالوش عميل مربوط بالـERP (erp_customer_id) — مابيتعرضش على الـERP.');
         }
+
+        $lines = collect($payload['items'] ?? [])->map(function ($item) {
+            $qty = (float) ($item['quantity'] ?? 0);
+            $lineTotal = (float) ($item['line_total'] ?? 0);
+            // The ERP multiplies Qty × UnitPrice itself. A line total here would multiply
+            // every order total by its quantity; a zero would create a free order.
+            $unitPrice = array_key_exists('unit_price', $item) && $item['unit_price'] !== null
+                ? (float) $item['unit_price']
+                : ($qty > 0 ? $lineTotal / $qty : 0.0);
+
+            if ($unitPrice <= 0) {
+                throw new ErpRejectedException(
+                    'invalid_price',
+                    'سعر الوحدة للصنف '.($item['name'] ?? $item['product_id'] ?? '?').' صفر أو أقل — مش هينفع يتبعت للـERP.',
+                );
+            }
+
+            return [
+                'productId' => $item['erp_product_id'] ?? $item['product_id'],
+                'qty' => $qty,
+                'price' => round($unitPrice, 4),
+            ];
+        })->all();
+
+        $body = [
+            'customerId' => $customerId,
+            'externalRef' => $payload['external_id'] ?? null,
+            'lines' => $lines,
+        ];
 
         if ($warehouse) {
             $body['warehouseId'] = $warehouse;

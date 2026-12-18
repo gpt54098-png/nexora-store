@@ -8,6 +8,8 @@ use App\Services\CheckoutService;
 use Illuminate\Support\Facades\Http;
 use App\Integration\Testing\FakeErpClient;
 use App\Models\Order;
+use App\Models\Trader;
+use App\Models\User;
 use App\Models\Product;
 use App\Services\StockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,8 +30,14 @@ class CheckoutSyncTest extends TestCase
         parent::setUp();
 
         config()->set('services.erp.enabled', true);
+        config()->set('services.erp.warehouse_id', 'W1');
         $this->erp = new FakeErpClient;
         $this->app->instance(ErpClient::class, $this->erp);
+
+        // الـERP مابيقبلش أوردر من غير عميل مربوط: عميل الستور = عميل الـERP.
+        $user = User::create(['name' => 'عميل تجريبي', 'email' => 'c'.uniqid().'@example.test', 'password' => bcrypt('x')]);
+        Trader::create(['name' => 'عميل تجريبي', 'phone' => '01000000000', 'user_id' => $user->id, 'erp_customer_id' => 'CUST-1', 'is_active' => true]);
+        $this->actingAs($user);
     }
 
     private function product(float $stock = 10): Product
@@ -73,6 +81,24 @@ class CheckoutSyncTest extends TestCase
         $sync = app(CheckoutService::class)->syncPending();
         $this->assertSame(0, $sync['pending'], 'مفيش إعادة محاولة لأوردر مرفوض');
         $this->assertSame('failed_needs_review', $order->fresh()->sync_state);
+    }
+
+    public function test_a_guest_with_no_erp_customer_is_refused_before_anything_is_created(): void
+    {
+        // من غير عميل مربوط بالـERP مفيش أوردر يتعرض أصلاً — أحسن من أوردر يترفض بعد الدفع.
+        $this->app->make(\Illuminate\Contracts\Auth\Factory::class)->forgetGuards();
+        auth()->forgetGuards();
+
+        $product = $this->product(10);
+        $response = $this->postJson('/api/store/orders', [
+            'customer_name' => 'زائر',
+            'phone' => '01000000000',
+            'items' => [['product_id' => $product->id, 'unit' => 'piece', 'quantity' => 2]],
+        ]);
+
+        $response->assertStatus(422);
+        $this->assertSame(0, Order::query()->count(), 'مفيش أوردر اتعمل');
+        $this->assertSame(10.0, app(StockService::class)->available($product->id));
     }
 
     public function test_erp_down_leaves_the_order_pending_and_deducts_no_stock(): void

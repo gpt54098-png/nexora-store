@@ -55,10 +55,13 @@ php artisan nexora:verify-erp \
   --api-key=<api key> \
   --product=<ERP product id (GUID)> \
   --warehouse=<warehouse id> \
+  --customer=<ERP customer id (GUID)> \
   --create-product \
   --qty=2
 ```
 
+- `--customer` is **required**: the ERP keys the order on its own customer id and has no
+  walk-in customer. The flag binds (or creates) a store trader with that `erp_customer_id`.
 - `--warehouse` is **required**: the ERP rejects any order without `warehouseId`
   (`400 validation`). It can also come from `ERP_WAREHOUSE_ID` in `.env`.
 - `--create-product` creates the store-side product row bound to that ERP GUID. A fresh
@@ -78,7 +81,7 @@ or the `--json` output.
 
 | Call | Expected |
 | --- | --- |
-| `POST /sales-orders` | 201 `{"id","no","status":"Draft"}`; must honour `Idempotency-Key` and replay the same order for the same key. Request body: `{"customerId","warehouseId","externalRef","lines":[{"productId","qty","price"}]}` |
+| `POST /sales-orders` | 201 `{"id","no","status":"Draft"}`; must honour `Idempotency-Key` and replay the same order for the same key. Request body: `{"customerId","warehouseId","externalRef","lines":[{"productId","qty","price"}]}`. **`price` is the unit price** — the ERP computes `Qty × UnitPrice` itself. A duplicate `externalRef` answers `409 {"code":"conflict"}`, which the store treats as "the order already exists" and adopts |
 | `POST /sales-orders/{id}/confirm` | 200 `{"id","status":"Confirmed",…}` and the stock moves; `422 {"error":…,"code":"out_of_stock"}` when there is not enough |
 | `GET /sales-orders/by-external/{externalId}` | the order, or 404 when the ERP has none |
 | `GET /stock` | `[{"productId","warehouseId","qty","reserved","version"}]` — `available` is computed as `qty − reserved` |

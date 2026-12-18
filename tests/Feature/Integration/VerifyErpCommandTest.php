@@ -124,6 +124,7 @@ class VerifyErpCommandTest extends TestCase
             '--base-url' => 'https://erp.test',
             '--api-key' => 'test-key',
             '--product' => 'G-1',
+            '--customer' => 'CUST-1',
             '--warehouse' => 'W1',
             '--qty' => '2',
         ])
@@ -150,6 +151,7 @@ class VerifyErpCommandTest extends TestCase
             '--base-url' => 'https://erp.test',
             '--api-key' => 'test-key',
             '--product' => 'G-1',
+            '--customer' => 'CUST-1',
             '--warehouse' => 'W1',
             '--qty' => '2',
             '--create-product' => true,
@@ -169,6 +171,7 @@ class VerifyErpCommandTest extends TestCase
             '--base-url' => 'https://erp.test',
             '--api-key' => 'k',
             '--product' => 'G-1',
+            '--customer' => 'CUST-1',
         ])->assertExitCode(1);
     }
 
@@ -191,6 +194,7 @@ class VerifyErpCommandTest extends TestCase
             '--base-url' => 'https://erp.test',
             '--api-key' => 'test-key',
             '--product' => 'G-1',
+            '--customer' => 'CUST-1',
             '--warehouse' => 'W1',
             '--qty' => '5',
         ])->assertExitCode(1);
