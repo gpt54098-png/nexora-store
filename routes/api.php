@@ -1,0 +1,46 @@
+<?php
+
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\HealthController;
+use App\Http\Controllers\Api\ImportController;
+use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\StockController;
+use App\Http\Controllers\Api\TraderController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/health', HealthController::class);
+Route::post('/auth/login', [AuthController::class, 'login']);
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/me', [AuthController::class, 'me']);
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    Route::get('/dashboard', [DashboardController::class, 'summary']);
+
+    Route::get('/categories', [ProductController::class, 'categories']);
+    Route::get('/products', [ProductController::class, 'index']);
+    Route::post('/products', [ProductController::class, 'store']);
+    Route::patch('/products/{product}', [ProductController::class, 'update']);
+    Route::post('/products/{product}/deactivate', [ProductController::class, 'deactivate']);
+
+    Route::get('/stock', [StockController::class, 'index']);
+    Route::get('/stock/moves', [StockController::class, 'moves']);
+    Route::put('/stock/{product}', [StockController::class, 'set']);
+
+    Route::get('/orders', [OrderController::class, 'index']);
+    Route::post('/orders', [OrderController::class, 'store']);
+    Route::get('/orders/{order}', [OrderController::class, 'show']);
+    Route::patch('/orders/{order}/status', [OrderController::class, 'status']);
+    Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
+
+    Route::post('/imports/preview', [ImportController::class, 'preview']);
+    Route::post('/imports/commit', [ImportController::class, 'commit']);
+
+    Route::get('/traders', [TraderController::class, 'index']);
+    Route::post('/traders', [TraderController::class, 'store']);
+    Route::get('/traders/{trader}/statement', [TraderController::class, 'statement']);
+    Route::get('/traders/{trader}/prices', [TraderController::class, 'prices']);
+    Route::put('/traders/{trader}/prices/{product}', [TraderController::class, 'setPrice']);
+});
