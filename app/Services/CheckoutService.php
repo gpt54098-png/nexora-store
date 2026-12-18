@@ -36,6 +36,7 @@ final class CheckoutService
         private readonly OrderService $orders,
         private readonly ErpClient $erp,
         private readonly DeliveryService $delivery = new DeliveryService,
+        private readonly StoreSettings $settings = new StoreSettings,
     ) {}
 
     /** @return array{order:Order,state:string,http:int,message:string} */
@@ -116,7 +117,8 @@ final class CheckoutService
                 'payment_method' => $paymentMethod,
                 'is_occasion' => $isOccasion,
                 'confirmation_required' => $needsConfirmation,
-                'confirmation_channel' => null, // the channel is Bilal's to choose; the order still needs confirming
+                // The channel exists only when there is a number to use it on.
+                'confirmation_channel' => $needsConfirmation ? $this->settings->confirmationChannel() : null,
                 'confirmation_status' => $needsConfirmation ? 'pending' : 'none',
                 'deposit_required' => $isOccasion,
                 'deposit_percent' => $isOccasion ? DeliveryService::OCCASION_DEPOSIT_PERCENT : null,
@@ -233,7 +235,7 @@ final class CheckoutService
         }
 
         if (in_array($method, ['vodafone_cash', 'instapay'], true)) {
-            $usable = config('services.payments.wallets_enabled') && config('services.payments.'.$method);
+            $usable = $this->settings->walletsEnabled() && $this->settings->get($method);
 
             if (! $usable) {
                 throw new BusinessException('الدفع عند الاستلام بس دلوقتي — المحافظ مش متاحة.');

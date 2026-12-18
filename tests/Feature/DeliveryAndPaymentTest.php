@@ -176,9 +176,10 @@ class DeliveryAndPaymentTest extends TestCase
         $this->assertSame('01000000000', $methods['instapay']['number']);
     }
 
-    public function test_a_wallet_order_is_refused_even_when_a_number_exists_while_wallets_are_off(): void
+    public function test_a_wallet_order_is_refused_when_the_toggle_is_off_even_with_a_number(): void
     {
-        config()->set('services.payments.wallets_enabled', false);
+        // الفلاج المخزّن هو المفتاح: رقم موجود + الفلاج مقفول = مفيش أوردر محفظة.
+        \App\Models\Setting::put('payments.wallets_enabled', '0');
         config()->set('services.payments.instapay', '01000000000');
 
         $product = $this->product(100);

@@ -58,6 +58,13 @@ Copy `.env.example` and fill it in. The ERP block is the part that matters here.
 Secrets are exactly three: `APP_KEY`, `DB_PASSWORD`, `ERP_API_KEY`. Everything else can be
 reviewed in a PR.
 
+**The contact and wallet numbers are not deployment work any more.** Once the store is up,
+they are entered from the dashboard at **إعدادات المتجر** (authenticated, owner only), which
+writes the same settings the storefront reads. The env keys below remain as the fallback for
+a fresh install; a value saved on the screen wins. Saving a number makes the footer block,
+the merchant-account buttons, the wallet methods and the COD confirmation channel appear on
+the next page load — no rebuild, no deploy.
+
 ## 3. First deploy, in order
 
 ```bash

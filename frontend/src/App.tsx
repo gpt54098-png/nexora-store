@@ -6,10 +6,11 @@ import Stock from './pages/Stock';
 import Products from './pages/Products';
 import Orders from './pages/Orders';
 import Import from './pages/Import';
+import Settings from './pages/Settings';
 import StoreApp from './store/StoreApp';
 import TraderPortal from './pages/TraderPortal';
 
-type View = 'dashboard' | 'stock' | 'products' | 'orders' | 'import';
+type View = 'dashboard' | 'stock' | 'products' | 'orders' | 'import' | 'settings';
 
 const NAV: { key: View; label: string; icon: string }[] = [
   { key: 'dashboard', label: 'لوحة التحكم', icon: '▦' },
@@ -17,6 +18,7 @@ const NAV: { key: View; label: string; icon: string }[] = [
   { key: 'products', label: 'الأصناف', icon: '◈' },
   { key: 'orders', label: 'الأوردرات', icon: '☰' },
   { key: 'import', label: 'استيراد', icon: '⇪' },
+  { key: 'settings', label: 'إعدادات المتجر', icon: '⚙' },
 ];
 
 export default function App() {
@@ -111,6 +113,7 @@ export default function App() {
         {view === 'products' && <Products />}
         {view === 'orders' && <Orders />}
         {view === 'import' && <Import />}
+        {view === 'settings' && <Settings />}
       </main>
     </div>
   );

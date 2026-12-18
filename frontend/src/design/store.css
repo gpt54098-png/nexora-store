@@ -1463,8 +1463,21 @@
 .s-policy__nav a { color: var(--s-ink); font-size: var(--fs-sm); text-decoration: underline; text-underline-offset: 4px; }
 
 @media (max-width: 767px) {
-  /* Keep every column: the minimum and the delivery window matter too much to drop.
-     The table scrolls sideways instead of hiding them. */
-  .s-policy__table { overflow-x: auto; }
-  .s-policy__table > .s-policy__row { min-width: 560px; font-size: var(--fs-xs); }
+  /* Every number stays, including the minimum order — it is the thing that stops a buyer
+     at checkout. The row becomes a card: name on its own line, then label/value pairs. */
+  .s-policy__row--head { display: none; }
+  .s-policy__row {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--sp-2) var(--sp-4);
+    padding: var(--sp-4) 0;
+    border-bottom: 1px solid var(--s-line);
+  }
+  .s-policy__name { grid-column: 1 / -1; font-weight: 600; color: var(--s-ink); font-size: var(--fs-sm); }
+  .s-policy__row > span[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--fs-xs);
+    color: var(--s-ink-muted);
+    margin-bottom: 2px;
+  }
 }

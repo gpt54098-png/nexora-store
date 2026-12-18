@@ -89,7 +89,7 @@ final class OrderService
             $needsConfirmation = ($payload['payment_method'] ?? 'cash') === 'cash' || (bool) ($payload['is_occasion'] ?? false);
             $order->update([
                 'confirmation_required' => $needsConfirmation,
-                'confirmation_channel' => null, // the channel is Bilal's to choose; the order still needs confirming
+                'confirmation_channel' => $needsConfirmation ? app(StoreSettings::class)->confirmationChannel() : null,
                 'confirmation_status' => $needsConfirmation ? 'pending' : 'none',
             ]);
             $discount = round((float) ($payload['discount'] ?? 0), 2);

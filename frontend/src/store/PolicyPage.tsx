@@ -89,11 +89,11 @@ export default function PolicyPage({ page }: { page: PolicyKey }) {
                 </div>
                 {zones.map((zone) => (
                   <div className="s-policy__row" key={zone.id}>
-                    <span>{zone.name}</span>
-                    <span>{formatMoney(zone.fee)}</span>
-                    <span>{zone.free_over !== null ? formatMoney(zone.free_over) : '—'}</span>
-                    <span>{formatMoney(zone.min_order)}</span>
-                    <span>{zone.delivery_time ?? 'بيتأكد قبل الشحن'}</span>
+                    <span className="s-policy__name">{zone.name}</span>
+                    <span data-label="الشحن">{formatMoney(zone.fee)}</span>
+                    <span data-label="مجاني فوق">{zone.free_over !== null ? formatMoney(zone.free_over) : '—'}</span>
+                    <span data-label="الحد الأدنى">{formatMoney(zone.min_order)}</span>
+                    <span data-label="التوصيل">{zone.delivery_time ?? 'بيتأكد قبل الشحن'}</span>
                   </div>
                 ))}
               </div>

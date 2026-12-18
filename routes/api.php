@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\StockController;
 use App\Http\Controllers\Api\StorefrontController;
+use App\Http\Controllers\Api\StoreSettingsController;
 use App\Http\Controllers\Api\TraderController;
 use App\Http\Controllers\Api\TraderPortalController;
 use Illuminate\Support\Facades\Route;
@@ -49,6 +50,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/orders/{order}', [OrderController::class, 'show']);
     Route::patch('/orders/{order}/status', [OrderController::class, 'status']);
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
+
+    // هوية المتجر: أرقام التواصل والتحصيل ومواعيد التوصيل
+    Route::get('/store-settings', [StoreSettingsController::class, 'show']);
+    Route::put('/store-settings', [StoreSettingsController::class, 'update']);
 
     Route::post('/imports/preview', [ImportController::class, 'preview']);
     Route::post('/imports/commit', [ImportController::class, 'commit']);

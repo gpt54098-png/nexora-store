@@ -61,9 +61,13 @@ export function hasToken() {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** Laravel validation errors: field => first message. */
+  errors?: Record<string, string>;
+
+  constructor(message: string, status: number, errors?: Record<string, string>) {
     super(message);
     this.status = status;
+    this.errors = errors;
   }
 }
 
@@ -77,7 +81,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     const message = payload?.message ?? 'حصل خطأ غير متوقع.';
-    throw new ApiError(message, response.status);
+    const errors = payload?.errors
+      ? Object.fromEntries(Object.entries(payload.errors).map(([key, value]) => [key, (value as string[])[0]]))
+      : undefined;
+    throw new ApiError(message, response.status, errors as Record<string, string> | undefined);
   }
 
   return payload as T;
@@ -91,6 +98,26 @@ export const api = {
     }),
 
   me: () => request<{ user: User }>('/me'),
+
+  storeSettings: () =>
+    request<{
+      settings: { phone: string | null; whatsapp: string | null; vodafone_cash: string | null; instapay: string | null };
+      wallets_enabled: boolean;
+      confirmation_channel: string | null;
+      zones: { id: number; name: string; fee: number; free_over: number | null; min_order: number; delivery_time: string | null }[];
+    }>('/store-settings'),
+
+  saveStoreSettings: (payload: {
+    phone?: string | null;
+    whatsapp?: string | null;
+    vodafone_cash?: string | null;
+    instapay?: string | null;
+    delivery_times?: Record<number, string | null>;
+  }) =>
+    request<{ message: string; wallets_enabled: boolean; confirmation_channel: string | null }>('/store-settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
 
   dashboard: () =>
     request<{

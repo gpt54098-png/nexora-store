@@ -61,18 +61,20 @@ class StorefrontController extends Controller
      * The shop's own contact details. Anything unset comes back null and the storefront
      * renders no line at all — never a placeholder number.
      */
-    public function settings()
+    public function settings(\App\Services\StoreSettings $settings)
     {
+        $values = $settings->all();
+
         return response()->json([
             'store' => [
-                'phone' => config('store.phone') ?: null,
-                'whatsapp' => config('store.whatsapp') ?: null,
+                'phone' => $values['phone'],
+                'whatsapp' => $values['whatsapp'],
                 'hours' => config('store.hours') ?: null,
             ],
             'payments' => [
-                'wallets_enabled' => (bool) config('services.payments.wallets_enabled'),
-                'vodafone_cash' => config('services.payments.vodafone_cash') ?: null,
-                'instapay' => config('services.payments.instapay') ?: null,
+                'wallets_enabled' => $settings->walletsEnabled(),
+                'vodafone_cash' => $values['vodafone_cash'],
+                'instapay' => $values['instapay'],
             ],
         ]);
     }
@@ -104,7 +106,7 @@ class StorefrontController extends Controller
      * with `available: false` and its number as null — the screen shows it as not ready
      * instead of hiding it.
      */
-    public function paymentMethods()
+    public function paymentMethods(\App\Services\StoreSettings $settings)
     {
         $methods = [
             ['key' => 'cash', 'label' => 'الدفع عند الاستلام', 'number' => null, 'available' => true],
@@ -112,9 +114,9 @@ class StorefrontController extends Controller
 
         // The wallets exist only when they are switched on AND have a number. A method the
         // buyer cannot use is not shown at all: it reads as something missing on a checkout.
-        if (config('services.payments.wallets_enabled')) {
+        if ($settings->walletsEnabled()) {
             foreach (['vodafone_cash' => 'فودافون كاش', 'instapay' => 'إنستاباي'] as $key => $label) {
-                $number = config('services.payments.'.$key);
+                $number = $settings->get($key);
 
                 $methods[] = [
                     'key' => $key,
