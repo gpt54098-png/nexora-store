@@ -1,4 +1,5 @@
 import type { Category, DeliveryZone, PaymentMethod, Product, TrackedOrder } from './types';
+import { demoStoreApi } from './demoApi';
 
 const BASE = '/api/store';
 
@@ -8,7 +9,7 @@ async function get<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-export const storeApi = {
+const realStoreApi = {
   categories: () => get<{ categories: Category[] }>('/categories'),
 
   products: (params: { q?: string; category_id?: number; per_page?: number } = {}) => {
@@ -62,6 +63,13 @@ export const storeApi = {
     };
   },
 };
+
+/**
+ * The static browser demo (VITE_DEMO=1) has no server: the same calls are
+ * answered from the baked demo catalogue and localStorage. Everywhere else this
+ * is the real API.
+ */
+export const storeApi = (import.meta.env.VITE_DEMO === '1' ? demoStoreApi : realStoreApi) as typeof realStoreApi;
 
 /** Product images live under Laravel's public/ for demo assets and uploads alike. */
 export function imageUrl(path: string | null | undefined): string | null {
