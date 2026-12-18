@@ -6,6 +6,7 @@ import Stock from './pages/Stock';
 import Products from './pages/Products';
 import Orders from './pages/Orders';
 import Import from './pages/Import';
+import Storefront from './pages/Storefront';
 
 type View = 'dashboard' | 'stock' | 'products' | 'orders' | 'import';
 
@@ -37,6 +38,10 @@ export default function App() {
       .catch(() => setToken(null))
       .finally(() => setBooting(false));
   }, []);
+
+  if (window.location.pathname.startsWith('/store')) {
+    return <Storefront />;
+  }
 
   if (booting) return <div className="spinner">جارٍ التحميل…</div>;
 

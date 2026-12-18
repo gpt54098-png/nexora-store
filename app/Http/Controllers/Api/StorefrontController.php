@@ -5,8 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
-use App\Services\PriceResolver;
+use App\Services\OrderService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * The public storefront. No login: a customer browses and orders.
@@ -52,6 +53,41 @@ class StorefrontController extends Controller
         abort_unless($product->is_active, 404);
 
         return response()->json(['product' => $this->present($product, true)]);
+    }
+
+    /** A customer places an order from the store. Same engine as the dashboard. */
+    public function order(Request $request, OrderService $orders)
+    {
+        $data = $request->validate([
+            'customer_name' => ['required', 'string', 'max:255'],
+            'phone' => ['required', 'string', 'max:32'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'payment_method' => ['nullable', Rule::in(['cash', 'wallet'])],
+            'shipping_zone_id' => ['nullable', 'integer', 'exists:shipping_zones,id'],
+            'items' => ['required', 'array', 'min:1', 'max:50'],
+            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.unit' => ['required', Rule::in(['kilo', 'half', 'quarter', 'gram', 'piece', 'box'])],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:500'],
+        ]);
+
+        $data['channel'] = 'online';
+        $data['payment_method'] = $data['payment_method'] ?? 'cash';
+
+        $order = $orders->create($data);
+
+        return response()->json([
+            'order' => [
+                'number' => $order->number,
+                'total' => $order->total,
+                'status' => $order->status,
+                'items' => $order->items->map(fn ($item) => [
+                    'name' => $item->name_snapshot,
+                    'quantity_base' => $item->quantity_base,
+                    'line_total' => $item->line_total,
+                ]),
+            ],
+        ], 201);
     }
 
     private function present(Product $product, bool $withOptions = false): array
