@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { imageUrl, storeApi } from './api';
-import { readProfile, saveOrder } from './profile';
+import { imageUrl } from './api';
 import { useCart } from './cart';
 import type { Product } from './types';
 import { arMoney, arNum } from '../format';
@@ -47,7 +46,7 @@ export function Header({ query }: { query?: string }) {
             <a
               key={item.href}
               href={item.href}
-              aria-current={path === item.href.split('?')[0] && item.href !== '/store#wholesale' ? 'page' : undefined}
+              aria-current={path === item.href && !item.href.includes('#') ? 'page' : undefined}
               onClick={(event) => { event.preventDefault(); go(item.href); }}
             >
               {item.label}
@@ -161,13 +160,13 @@ export function Footer() {
   );
 }
 
-export function ProductCard({ product, flag }: { product: Product; flag?: string }) {
+export function ProductCard({ product, flag, wide }: { product: Product; flag?: string; wide?: boolean }) {
   const { add } = useCart();
   const image = imageUrl(product.image_path);
   const unit = product.sale_mode === 'weight' ? 'كيلو' : 'قطعة';
 
   return (
-    <article className="s-card">
+    <article className={`s-card${wide ? ' s-card--wide' : ''}`}>
       <a
         className="s-card__media"
         href={`/store/product/${product.id}`}
@@ -186,6 +185,7 @@ export function ProductCard({ product, flag }: { product: Product; flag?: string
           </a>
         </h3>
         <span className="s-card__meta">{product.package_label}</span>
+        {wide && product.description && <p className="s-card__desc">{product.description}</p>}
 
         <div className="s-card__foot">
           <span className="s-price">
@@ -218,120 +218,63 @@ export function ProductCard({ product, flag }: { product: Product; flag?: string
 }
 
 export function CartDrawer() {
-  const { lines, open, setOpen, setQuantity, remove, total, clear } = useCart();
-  const saved = readProfile();
-  const [name, setName] = useState(saved.name);
-  const [phone, setPhone] = useState(saved.phone);
-  const [address, setAddress] = useState(saved.address);
-  const [sending, setSending] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { lines, open, setOpen, setQuantity, remove, total } = useCart();
 
   if (!open) return null;
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setSending(true);
-    setError(null);
-    try {
-      const result = await storeApi.placeOrder({
-        customer_name: name,
-        phone,
-        address,
-        items: lines.map((line) => ({ product_id: line.product_id, unit: line.unit, quantity: line.quantity })),
-      });
-      saveOrder({ number: result.order.number, total: result.order.total, at: new Date().toISOString() });
-      setDone(`${result.message} رقم الأوردر: ${result.order.number}`);
-      clear();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'حصل خطأ.');
-    } finally {
-      setSending(false);
-    }
-  }
 
   return (
     <div className="s-drawer" role="dialog" aria-modal="true" aria-label="سلة المشتريات">
       <button className="s-drawer__scrim" onClick={() => setOpen(false)} aria-label="إغلاق" type="button" />
       <div className="s-drawer__panel">
         <div className="s-drawer__head">
-          <h2>سلة المشتريات</h2>
+          <h2>السلة</h2>
           <button className="s-icon-btn" onClick={() => setOpen(false)} aria-label="إغلاق" type="button">
             <IconClose />
           </button>
         </div>
 
         <div className="s-drawer__body">
-          {done && (
-            <div className="s-empty" style={{ padding: 'var(--sp-8) var(--sp-4)' }}>
-              <IconCheck size={26} />
-              <p style={{ marginTop: 'var(--sp-3)' }}>{done}</p>
-            </div>
-          )}
+          {lines.length === 0 && <p className="s-note">السلة فاضية — اختار حاجة من الكتالوج.</p>}
 
-          {!done && lines.length === 0 && <p className="s-note">السلة فاضية — اختار حاجة من الكتالوج.</p>}
-
-          {!done &&
-            lines.map((line) => (
-              <div className="s-line" key={line.key}>
-                {line.image ? <img src={imageUrl(line.image) ?? ''} alt="" /> : <div />}
-                <div>
-                  <div className="s-line__name">{line.name}</div>
-                  <div className="s-line__meta">
-                    {line.unit_label} · {formatMoney(line.price)}
-                  </div>
-                  <div className="s-stepper" style={{ marginTop: 'var(--sp-2)' }}>
-                    <button type="button" onClick={() => setQuantity(line.key, line.quantity - 1)} aria-label="تقليل">
-                      <IconMinus size={16} />
-                    </button>
-                    <span>{arNum(line.quantity, 0)}</span>
-                    <button type="button" onClick={() => setQuantity(line.key, line.quantity + 1)} aria-label="زيادة">
-                      <IconPlus size={16} />
-                    </button>
-                  </div>
-                </div>
-                <div style={{ display: 'grid', gap: 'var(--sp-2)', justifyItems: 'end' }}>
-                  <span className="s-line__price">{formatMoney(line.price * line.quantity)}</span>
-                  <button type="button" className="s-link" style={{ background: 'none', border: 0, color: 'var(--s-ink-muted)', fontSize: 'var(--fs-xs)' }} onClick={() => remove(line.key)}>
-                    حذف
+          {lines.map((line) => (
+            <div className="s-line" key={line.key}>
+              {line.image ? <img src={imageUrl(line.image) ?? ''} alt="" /> : <div />}
+              <div>
+                <div className="s-line__name">{line.name}</div>
+                <div className="s-line__meta">{line.unit_label} · {formatMoney(line.price)}</div>
+                <div className="s-stepper" style={{ marginTop: 'var(--sp-2)' }}>
+                  <button type="button" onClick={() => setQuantity(line.key, line.quantity - 1)} aria-label="تقليل">
+                    <IconMinus size={16} />
+                  </button>
+                  <span>{arNum(line.quantity, 0)}</span>
+                  <button type="button" onClick={() => setQuantity(line.key, line.quantity + 1)} aria-label="زيادة">
+                    <IconPlus size={16} />
                   </button>
                 </div>
               </div>
-            ))}
-
-          {!done && lines.length > 0 && (
-            <form onSubmit={submit} style={{ display: 'grid', gap: 'var(--sp-3)', marginTop: 'var(--sp-4)' }}>
-              <div className="s-field">
-                <label htmlFor="cart-name">الاسم</label>
-                <input id="cart-name" value={name} onChange={(event) => setName(event.target.value)} required />
+              <div style={{ display: 'grid', gap: 'var(--sp-2)', justifyItems: 'end' }}>
+                <span className="s-line__price">{formatMoney(line.price * line.quantity)}</span>
+                <button type="button" className="s-link" style={{ background: 'none', border: 0, color: 'var(--s-ink-muted)', fontSize: 'var(--fs-xs)' }} onClick={() => remove(line.key)}>
+                  حذف
+                </button>
               </div>
-              <div className="s-field">
-                <label htmlFor="cart-phone">الموبايل</label>
-                <input id="cart-phone" value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" required />
-              </div>
-              <div className="s-field">
-                <label htmlFor="cart-address">العنوان</label>
-                <input id="cart-address" value={address} onChange={(event) => setAddress(event.target.value)} />
-              </div>
-              {error && <p className="s-note" style={{ color: 'var(--c-danger-500)' }}>{error}</p>}
-              <button className="s-btn s-btn--primary s-btn--block" disabled={sending} type="submit">
-                {sending ? 'بنأكد الأوردر…' : 'إتمام الطلب'}
-              </button>
-              <p className="s-note">هنكلمك على واتساب لتأكيد العنوان ووقت التسليم قبل الشحن.</p>
-            </form>
-          )}
+            </div>
+          ))}
         </div>
 
-        {!done && lines.length > 0 && (
+        {lines.length > 0 && (
           <div className="s-drawer__foot">
-            <div className="s-total-row">
-              <span>الشحن</span>
-              <span>يتحدد حسب المنطقة</span>
-            </div>
             <div className="s-total-row s-total-row--strong">
               <span>الإجمالي</span>
               <span>{formatMoney(total)}</span>
             </div>
+            <button
+              className="s-btn s-btn--gold s-btn--block"
+              type="button"
+              onClick={() => { setOpen(false); go('/store/cart'); }}
+            >
+              السلة والدفع
+            </button>
           </div>
         )}
       </div>

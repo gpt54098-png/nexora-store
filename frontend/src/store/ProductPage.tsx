@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { imageUrl, storeApi } from './api';
 import { useCart } from './cart';
 import type { Product, UnitOption } from './types';
-import { Footer, formatMoney, go, Header, MobileTabBar, ProductCard } from './parts';
+import { Footer, formatMoney, go, Header, MobileTabBar, ProductCard, SectionLink } from './parts';
 import { arNum } from '../format';
 import { IconCheck, IconMinus, IconPlus, IconTruck } from './icons';
 
@@ -86,18 +86,19 @@ export default function ProductPage({ id }: { id: number }) {
           <span>{product.name}</span>
         </nav>
 
-        <div className="s-product" style={{ paddingBottom: 'var(--sp-12)' }}>
-          <div className="s-gallery">
-            <div className="s-gallery__main">
+        <div className="s-pdp">
+          <div className="s-pdp__media">
+            <div className="s-pdp__frame">
               {image && <img src={image} alt={product.name} />}
+              {product.is_out && <span className="s-card__flag">خلص</span>}
             </div>
             {gallery.length > 1 && (
-              <div className="s-gallery__thumbs">
+              <div className="s-pdp__thumbs">
                 {gallery.map((path, index) => (
                   <button
                     key={path + index}
                     type="button"
-                    className="s-gallery__thumb"
+                    className="s-pdp__thumb"
                     aria-current={index === shot}
                     aria-label={`صورة ${arNum(index + 1, 0)}`}
                     onClick={() => setShot(index)}
@@ -109,11 +110,16 @@ export default function ProductPage({ id }: { id: number }) {
             )}
           </div>
 
-          <div className="s-buybox">
-            {product.brand && <span className="s-buybox__brand">{product.brand}</span>}
-            <h1 className="s-buybox__title">{product.name}</h1>
+          <div className="s-pdp__info">
+            {product.brand && <span className="s-hero__eyebrow s-pdp__brand">{product.brand}</span>}
+            <h1 className="s-pdp__title">{product.name}</h1>
 
-            <div style={{ display: 'flex', gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="s-pdp__price-row">
+              <span className="s-pdp__price">{formatMoney(price)}</span>
+              <span className="s-pdp__price-meta">{selected?.label ?? ''}</span>
+            </div>
+
+            <div className="s-pdp__chips">
               <span className="s-chip s-chip--muted">{product.package_label}</span>
               {product.is_out ? (
                 <span className="s-chip s-chip--out">خلص حاليًا</span>
@@ -122,16 +128,9 @@ export default function ProductPage({ id }: { id: number }) {
               )}
             </div>
 
-            <div className="s-buybox__price">
-              <span className="s-price">{formatMoney(price)}</span>
-              <span>{selected?.label ?? ''}</span>
-            </div>
+            {product.description && <p className="s-pdp__desc">{product.description}</p>}
 
-            {product.description && <p className="s-buybox__desc">{product.description}</p>}
-
-            <hr className="s-divider" />
-
-            <div className="s-units" role="group" aria-label="اختيار الوحدة">
+            <div className="s-units s-units--rows" role="group" aria-label="اختيار الوحدة">
               {options.map((option) => (
                 <button
                   key={option.unit}
@@ -147,9 +146,9 @@ export default function ProductPage({ id }: { id: number }) {
               ))}
             </div>
 
-            <div className="s-buybar">
+            <div className="s-pdp__buy">
               {isGram ? (
-                <div className="s-field" style={{ maxWidth: 200 }}>
+                <div className="s-field s-field--inline">
                   <label htmlFor="grams">الوزن بالجرام</label>
                   <input
                     id="grams"
@@ -161,7 +160,7 @@ export default function ProductPage({ id }: { id: number }) {
                   />
                 </div>
               ) : (
-                <div className="s-stepper">
+                <div className="s-stepper s-stepper--lg">
                   <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} disabled={quantity <= 1} aria-label="تقليل">
                     <IconMinus size={16} />
                   </button>
@@ -173,7 +172,7 @@ export default function ProductPage({ id }: { id: number }) {
               )}
 
               <button
-                className="s-btn s-btn--primary s-btn--lg"
+                className="s-btn s-btn--gold s-btn--lg s-pdp__cta"
                 type="button"
                 disabled={product.is_out || !selected || selected.price === null}
                 onClick={() => {
@@ -193,7 +192,7 @@ export default function ProductPage({ id }: { id: number }) {
               </button>
             </div>
 
-            <ul className="s-cta__points" style={{ marginTop: 'var(--sp-2)' }}>
+            <ul className="s-pdp__points">
               <li><IconTruck size={16} /> توصيل نفس اليوم داخل القاهرة، وباقي المحافظات ٤٨ ساعة</li>
               <li><IconCheck size={16} /> الدفع عند الاستلام أو محفظة إلكترونية</li>
               <li><IconCheck size={16} /> الفاتورة الضريبية بتصدر من نظام الحسابات</li>
@@ -202,16 +201,38 @@ export default function ProductPage({ id }: { id: number }) {
         </div>
       </div>
 
+      <section className="s-specs">
+        <div className="store-container">
+          <div className="s-specs__grid">
+            <div className="s-specs__head">
+              <span className="s-hero__eyebrow">التفاصيل</span>
+              <h2 className="s-display">اللي جوه العلبة</h2>
+            </div>
+            <dl className="s-specs__list">
+              {product.weight_grams ? (
+                <div><dt>الوزن الصافي</dt><dd>{arNum(product.weight_grams, 0)} جرام</dd></div>
+              ) : null}
+              <div><dt>التغليف</dt><dd>{product.package_label}</dd></div>
+              <div><dt>وحدة البيع</dt><dd>{product.sale_mode === 'weight' ? 'بالكيلو والجرام' : 'بالقطعة'}</dd></div>
+              <div><dt>المتاح</dt><dd>{product.is_out ? 'خلص حاليًا' : availability(product)}</dd></div>
+              {product.brand ? <div><dt>البراند</dt><dd>{product.brand}</dd></div> : null}
+            </dl>
+          </div>
+        </div>
+      </section>
+
       {related.length > 0 && (
         <section className="store-section store-section--tight">
           <div className="store-container">
-            <div className="store-section-head">
-              <div>
-                <span className="store-eyebrow">مع بعض</span>
-                <h2>منتجات مرتبطة</h2>
-              </div>
+            <div className="s-chapter">
+              <span className="s-chapter__num">٠١</span>
+              <span className="s-chapter__line" />
+              <SectionLink href="/store/catalog">كل المنتجات</SectionLink>
             </div>
-            <div className="s-grid">
+            <div className="s-reveal" style={{ marginBottom: 'var(--sp-6)' }}>
+              <h2 className="s-display">مع بعض</h2>
+            </div>
+            <div className="s-index s-index--four">
               {related.map((item) => <ProductCard key={item.id} product={item} />)}
             </div>
           </div>

@@ -3,6 +3,8 @@ import { CartProvider } from './cart';
 import { CartDrawer } from './parts';
 import Home from './Home';
 import Catalog from './Catalog';
+import CartPage from './CartPage';
+import CheckoutPage from './CheckoutPage';
 import ProductPage from './ProductPage';
 import Orders from './Orders';
 import Account from './Account';
@@ -31,6 +33,10 @@ export default function StoreApp() {
       <CartProvider>
         {productMatch ? (
           <ProductPage id={Number(productMatch[1])} />
+        ) : path.startsWith('/store/cart') ? (
+          <CartPage />
+        ) : path.startsWith('/store/checkout') ? (
+          <CheckoutPage />
         ) : path.startsWith('/store/catalog') ? (
           <Catalog />
         ) : path.startsWith('/store/orders') ? (

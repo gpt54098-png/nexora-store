@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { storeApi } from './api';
 import type { Category, Product } from './types';
-import { Footer, Header, MobileTabBar, ProductCard } from './parts';
+import { Footer, go, Header, MobileTabBar, ProductCard } from './parts';
 import { IconSearch } from './icons';
 import { arNum } from '../format';
 
@@ -70,24 +70,29 @@ export default function Catalog() {
     <>
       <Header query={initialQuery} />
 
+      <section className="s-mast s-mast--tight">
+        <div className="store-container">
+          <div className="s-mast__row">
+            <span className="s-hero__eyebrow">الكتالوج</span>
+            <span className="s-mast__count">
+              {loading ? 'بنجهّز المنتجات…' : `${arNum(visible.length, 0)} منتج`}
+            </span>
+          </div>
+          <h1 className="s-mast__title">كل الشوكولاتة</h1>
+          <p className="s-mast__sub">
+            ألواح داكنة، برالين، وعلب هدايا — توصيل نفس اليوم داخل القاهرة، و٤٨ ساعة لباقي المحافظات.
+          </p>
+        </div>
+      </section>
+
       <div className="store-container">
         <nav className="s-breadcrumb" aria-label="مسار">
-          <a href="/store">الرئيسية</a>
+          <a href="/store" onClick={(event) => { event.preventDefault(); go('/store'); }}>الرئيسية</a>
           <span>/</span>
           <span>الكتالوج</span>
         </nav>
 
-        <div className="store-section-head" style={{ marginBottom: 'var(--sp-6)' }}>
-          <div>
-            <span className="store-eyebrow">الكتالوج</span>
-            <h1 style={{ fontSize: 'var(--fs-h1)' }}>كل الشوكولاتة</h1>
-            <p className="s-results-count" style={{ marginTop: 'var(--sp-2)' }}>
-              {loading ? 'بنجهّز المنتجات…' : `${arNum(visible.length, 0)} منتج`}
-            </p>
-          </div>
-        </div>
-
-        <div className="s-filters" style={{ marginBottom: 'var(--sp-6)' }}>
+        <div className="s-filters s-filters--rail">
           <form
             role="search"
             onSubmit={(event) => event.preventDefault()}
@@ -170,9 +175,9 @@ export default function Catalog() {
           </div>
         )}
 
-        <div className="s-grid">
-          {visible.map((product) => (
-            <ProductCard key={product.id} product={product} flag={product.is_out ? 'خلص' : undefined} />
+        <div className="s-index">
+          {visible.map((product, index) => (
+            <ProductCard key={product.id} product={product} flag={product.is_out ? 'خلص' : undefined} wide={index % 7 === 0} />
           ))}
         </div>
       </div>
