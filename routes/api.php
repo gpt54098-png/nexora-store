@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\StockController;
 use App\Http\Controllers\Api\StorefrontController;
 use App\Http\Controllers\Api\TraderController;
+use App\Http\Controllers\Api\TraderPortalController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class);
@@ -45,6 +46,15 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/imports/preview', [ImportController::class, 'preview']);
     Route::post('/imports/commit', [ImportController::class, 'commit']);
+
+    // حساب التاجر
+    Route::prefix('trader')->group(function () {
+        Route::get('/me', [TraderPortalController::class, 'me']);
+        Route::get('/products', [TraderPortalController::class, 'products']);
+        Route::get('/orders', [TraderPortalController::class, 'orders']);
+        Route::get('/statement', [TraderPortalController::class, 'statement']);
+        Route::post('/orders', [TraderPortalController::class, 'order']);
+    });
 
     Route::get('/traders', [TraderController::class, 'index']);
     Route::post('/traders', [TraderController::class, 'store']);

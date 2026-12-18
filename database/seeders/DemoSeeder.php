@@ -80,6 +80,18 @@ class DemoSeeder extends Seeder
             ['phone' => '01111111111', 'company_name' => 'شركة تجريبية', 'credit_limit' => 20000],
         );
 
+        // A demo trader login, so the wholesale screens can be shown.
+        User::updateOrCreate(
+            ['email' => 'trader@nexora.store'],
+            [
+                'name' => $trader->name,
+                'password' => Hash::make($demoPassword),
+                'role' => 'trader',
+                'trader_id' => $trader->id,
+                'phone' => $trader->phone,
+            ],
+        );
+
         if (Order::count() === 0) {
             $orderService = app(OrderService::class);
             $products = Product::orderBy('id')->get();

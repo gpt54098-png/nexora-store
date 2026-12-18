@@ -7,6 +7,7 @@ import Products from './pages/Products';
 import Orders from './pages/Orders';
 import Import from './pages/Import';
 import Storefront from './pages/Storefront';
+import TraderPortal from './pages/TraderPortal';
 
 type View = 'dashboard' | 'stock' | 'products' | 'orders' | 'import';
 
@@ -41,6 +42,10 @@ export default function App() {
 
   if (window.location.pathname.startsWith('/store')) {
     return <Storefront />;
+  }
+
+  if (user?.role === 'trader') {
+    return <TraderPortal />;
   }
 
   if (booting) return <div className="spinner">جارٍ التحميل…</div>;

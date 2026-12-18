@@ -32,9 +32,11 @@ final class PriceResolver
             ? TraderPrice::query()->where('trader_id', $trader->id)->where('product_id', $product->id)->first()
             : null;
 
-        // Per kilo (weight) or per piece (piece) — the shop's wholesale price is the fallback.
-        $listPrice = $product->retail_price;
+        // Per kilo (weight) or per piece (piece).
+        // A trader pays their own price, then the shop's wholesale price, then the retail one.
+        // A walk-in customer pays retail.
         $bulkPrice = $traderPrice?->price ?? $product->wholesale_price ?? $product->retail_price;
+        $listPrice = $trader ? $bulkPrice : $product->retail_price;
 
         if ($product->sale_mode === 'weight') {
             // The price is per kilo; stock is kept in grams, so every weight unit

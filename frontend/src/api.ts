@@ -133,6 +133,15 @@ export const api = {
   cancelOrder: (id: number, reason?: string) =>
     request<{ order: Order }>(`/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
 
+  trader: {
+    me: () => request<{ trader: any }>('/trader/me'),
+    products: (q = '') => request<{ data: any[] }>(`/trader/products${q}`),
+    orders: () => request<{ data: any[] }>('/trader/orders'),
+    statement: () => request<{ opening_balance: number; balance: number; available_credit: number; lines: any[] }>('/trader/statement'),
+    order: (payload: Record<string, unknown>) =>
+      request<{ order: any }>('/trader/orders', { method: 'POST', body: JSON.stringify(payload) }),
+  },
+
   previewImport: (file: File) => {
     const body = new FormData();
     body.append('file', file);
