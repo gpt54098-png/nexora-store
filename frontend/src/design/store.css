@@ -893,3 +893,11 @@
   .s-band::after { background: linear-gradient(180deg, rgba(20, 13, 10, 0.62), rgba(20, 13, 10, 0.35) 55%, rgba(20, 13, 10, 0.15)); }
   .s-band img { object-position: center 75%; }
 }
+
+/* hero photo treatment: keep the right-hand field deep for the type, let the photo read on the left */
+.s-hero__media { filter: contrast(1.07) saturate(1.05); }
+.s-hero::after {
+  background:
+    linear-gradient(to left, rgba(20, 13, 10, 0.93) 0%, rgba(20, 13, 10, 0.68) 40%, rgba(20, 13, 10, 0.06) 82%),
+    linear-gradient(180deg, rgba(20, 13, 10, 0.3) 0%, rgba(20, 13, 10, 0.04) 38%, rgba(20, 13, 10, 0.5) 100%);
+}
