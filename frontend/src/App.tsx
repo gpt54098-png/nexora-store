@@ -42,6 +42,13 @@ export default function App() {
       .finally(() => setBooting(false));
   }, []);
 
+  // The shop is what a customer opens: a bare link must not land on the admin
+  // login. / goes to the storefront, /admin (and any other path) is the console.
+  if (window.location.pathname === '/') {
+    window.location.replace('/store');
+    return <div className="spinner">جارٍ التحميل…</div>;
+  }
+
   if (window.location.pathname.startsWith('/store')) {
     return <StoreApp />;
   }

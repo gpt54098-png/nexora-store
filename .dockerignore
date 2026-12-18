@@ -1,0 +1,17 @@
+# Keep the build context small: node_modules and the built assets are produced
+# inside the image, and the local env / test artefacts must not travel.
+frontend/node_modules
+public/app
+.git
+.env
+.env.*
+!.env.example
+vendor
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+tests
+docs
+phpunit*.xml
+node_modules

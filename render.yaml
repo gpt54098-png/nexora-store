@@ -1,0 +1,93 @@
+# Render blueprint for the store. Free Docker web service only: no paid plan, no
+# Render Postgres (the database stays on Railway's Postgres, reached through its
+# public TCP proxy).
+#
+# Values marked `sync: false` are typed into the Render dashboard once and are
+# never committed. Everything else is fixed here.
+services:
+  - type: web
+    name: nexora-store
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: APP_NAME
+        value: NEXORA Store
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_LOCALE
+        value: ar
+      - key: APP_FALLBACK_LOCALE
+        value: ar
+      - key: APP_TIMEZONE
+        value: Africa/Cairo
+      - key: LOG_CHANNEL
+        value: stderr
+      - key: LOG_LEVEL
+        value: info
+      # APP_KEY is generated once by `php artisan key:generate --show` and pasted
+      # in. It must not change between deploys: a new key invalidates every
+      # session cookie and logs everyone out on the next cold start.
+      - key: APP_KEY
+        sync: false
+      # APP_URL is the public https URL Render gives the service. Set it after the
+      # first deploy so product image URLs are absolute.
+      - key: APP_URL
+        sync: false
+
+      # --- database: Railway Postgres, public TCP proxy ---
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_DATABASE
+        value: nexora_store
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Railway's public proxy terminates TLS; require makes a downgrade fail loudly.
+      - key: DB_SSLMODE
+        value: require
+
+      # No Redis on the free plan: sessions, cache and the queue are all tables.
+      - key: SESSION_DRIVER
+        value: database
+      - key: CACHE_STORE
+        value: database
+      - key: QUEUE_CONNECTION
+        value: database
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
+
+      # --- the shop's own contact details: empty until Bilal fills the settings screen ---
+      - key: STORE_PHONE
+        value: ""
+      - key: STORE_WHATSAPP
+        value: ""
+      - key: STORE_HOURS
+        value: ""
+      - key: PAYMENT_WALLETS_ENABLED
+        value: "false"
+      - key: WHATSAPP_DRIVER
+        value: log
+
+      # --- ERP: off on this demo. The staging ERP is only wired in staging. ---
+      - key: ERP_ENABLED
+        value: "false"
+      - key: ERP_ORDER_MODE
+        value: draft_confirm
+      - key: ERP_CUSTOMER_PROVISIONING
+        value: "false"
+
+      # Demo catalogue login. Demo data only; the seeder labels it as demo.
+      - key: DEMO_PASSWORD
+        sync: false
