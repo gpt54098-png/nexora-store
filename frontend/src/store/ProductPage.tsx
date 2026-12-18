@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { imageUrl, storeApi } from './api';
 import { useCart } from './cart';
 import type { Product, UnitOption } from './types';
@@ -15,6 +15,16 @@ export default function ProductPage({ id }: { id: number }) {
   const [shot, setShot] = useState(0);
   const [error, setError] = useState(false);
   const { add } = useCart();
+  const [barOn, setBarOn] = useState(false);
+  const buyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const node = buyRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setBarOn(!entry.isIntersecting));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [product]);
 
   useEffect(() => {
     setError(false);
@@ -40,6 +50,19 @@ export default function ProductPage({ id }: { id: number }) {
   const isGram = selected?.unit === 'gram';
   const taken = isGram ? grams : quantity;
   const lineTotal = (selected?.price ?? 0) * taken;
+
+  const addToCart = () => {
+    if (!selected || !product) return;
+    add({
+      product_id: product.id,
+      name: product.name,
+      image: product.image_path,
+      unit: selected.unit,
+      unit_label: selected.label,
+      quantity: taken,
+      price: selected.price ?? 0,
+    });
+  };
 
   if (error) {
     return (
@@ -124,7 +147,7 @@ export default function ProductPage({ id }: { id: number }) {
               {product.is_out ? (
                 <span className="s-chip s-chip--out">خلص حاليًا</span>
               ) : (
-                <span className="s-chip s-chip--in">متاح — {availability(product)}</span>
+                <span className="s-chip s-chip--in">متاح {availability(product)}</span>
               )}
             </div>
 
@@ -146,7 +169,7 @@ export default function ProductPage({ id }: { id: number }) {
               ))}
             </div>
 
-            <div className="s-pdp__buy">
+            <div className="s-pdp__buy" ref={buyRef}>
               {isGram ? (
                 <div className="s-field s-field--inline">
                   <label htmlFor="grams">الوزن بالجرام</label>
@@ -175,18 +198,7 @@ export default function ProductPage({ id }: { id: number }) {
                 className="s-btn s-btn--gold s-btn--lg s-pdp__cta"
                 type="button"
                 disabled={product.is_out || !selected || selected.price === null}
-                onClick={() => {
-                  if (!selected) return;
-                  add({
-                    product_id: product.id,
-                    name: product.name,
-                    image: product.image_path,
-                    unit: selected.unit,
-                    unit_label: selected.label,
-                    quantity: taken,
-                    price: selected.price ?? 0,
-                  });
-                }}
+                onClick={addToCart}
               >
                 {product.is_out ? 'خلص حاليًا' : `أضف للسلة — ${formatMoney(lineTotal)}`}
               </button>
@@ -240,6 +252,21 @@ export default function ProductPage({ id }: { id: number }) {
       )}
 
       <Footer />
+      <div className={'s-buybar' + (barOn ? ' is-on' : '')}>
+        <div className="s-buybar__meta">
+          <span className="s-buybar__price">{formatMoney(lineTotal)}</span>
+          <span className="s-buybar__label">{selected?.label ?? ''}</span>
+        </div>
+        <button
+          className="s-btn s-btn--gold s-btn--lg s-buybar__cta"
+          type="button"
+          disabled={product.is_out || !selected || selected.price === null}
+          onClick={addToCart}
+        >
+          {product.is_out ? 'خلص حاليًا' : 'أضف للسلة'}
+        </button>
+      </div>
+
       <MobileTabBar />
     </>
   );

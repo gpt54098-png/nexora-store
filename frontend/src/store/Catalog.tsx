@@ -24,6 +24,7 @@ export default function Catalog() {
   const [priceBand, setPriceBand] = useState('all');
   const [sort, setSort] = useState<Sort>('featured');
   const [term, setTerm] = useState(initialQuery);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
     storeApi.categories().then((result) => setCategories(result.categories)).catch(() => setCategories([]));
@@ -66,6 +67,14 @@ export default function Catalog() {
     return list;
   }, [products, category, brand, availableOnly, sort, weight, priceBand]);
 
+  const activeFilters =
+    (category !== 0 ? 1 : 0) +
+    (brand ? 1 : 0) +
+    (weight ? 1 : 0) +
+    (priceBand !== 'all' ? 1 : 0) +
+    (availableOnly ? 1 : 0) +
+    (sort !== 'featured' ? 1 : 0);
+
   return (
     <>
       <Header query={initialQuery} />
@@ -92,7 +101,17 @@ export default function Catalog() {
           <span>الكتالوج</span>
         </nav>
 
-        <div className="s-filters s-filters--rail">
+        <button
+          className="s-filters__toggle"
+          type="button"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((value) => !value)}
+        >
+          <span>فلاتر{activeFilters > 0 ? ` · ${arNum(activeFilters, 0)}` : ''}</span>
+          <span aria-hidden="true">⌄</span>
+        </button>
+
+        <div className={'s-filters s-filters--rail' + (filtersOpen ? ' is-open' : '')}>
           <form
             role="search"
             onSubmit={(event) => event.preventDefault()}
