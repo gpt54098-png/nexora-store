@@ -156,19 +156,18 @@ export function Footer() {
             <p>شوكولاتة تُصنع بكميات صغيرة، وبنشحن لكل محافظات مصر.</p>
           </div>
 
-          <div>
-            <h3>تواصل</h3>
-            <ul>
-              {contact.phone ? <li><a href={`tel:${contact.phone}`} dir="ltr">{contact.phone}</a></li> : null}
-              {contact.whatsapp ? (
-                <li><a href={`https://wa.me/${contact.whatsapp.replace(/\D/g, '')}`}>واتساب الطلبات</a></li>
-              ) : null}
-              {contact.hours ? <li>{contact.hours}</li> : null}
-              {!contact.phone && !contact.whatsapp && !contact.hours ? (
-                <li>بيانات التواصل بتظهر هنا أول ما تتسجل.</li>
-              ) : null}
-            </ul>
-          </div>
+          {contact.phone || contact.whatsapp || contact.hours ? (
+            <div>
+              <h3>تواصل</h3>
+              <ul>
+                {contact.phone ? <li><a href={`tel:${contact.phone}`} dir="ltr">{contact.phone}</a></li> : null}
+                {contact.whatsapp ? (
+                  <li><a href={`https://wa.me/${contact.whatsapp.replace(/\D/g, '')}`}>واتساب الطلبات</a></li>
+                ) : null}
+                {contact.hours ? <li>{contact.hours}</li> : null}
+              </ul>
+            </div>
+          ) : null}
 
           <div>
             <h3>سياسات البيع</h3>

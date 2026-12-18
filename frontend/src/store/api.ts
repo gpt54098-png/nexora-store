@@ -56,7 +56,7 @@ export const storeApi = {
         number: string;
         total: number;
         confirmation?: { required: boolean; channel: string | null; status: string };
-        deposit?: { percent: number; amount: number; status: string } | null;
+        deposit?: { percent: number; status: string; arrangement: string } | null;
       };
       message: string;
     };

@@ -87,6 +87,14 @@ export default function Orders() {
               <span className={`s-chip ${order.status === 'cancelled' ? 's-chip--out' : 's-chip--in'}`}>
                 {order.status === 'cancelled' ? 'ملغي' : STEPS[stepIndex]?.label ?? order.status}
               </span>
+              {order.confirmation?.required && order.confirmation.status === 'pending' ? (
+                <p className="s-note">مستني تأكيد مننا قبل الشحن — بنكلمك على الرقم اللي كتبته.</p>
+              ) : null}
+              {order.deposit ? (
+                <p className="s-note">
+                  حجز مناسبة — مقدم {order.deposit.percent}٪ بنتفق عليه قبل التنفيذ.
+                </p>
+              ) : null}
             </div>
 
             {order.status !== 'cancelled' && (

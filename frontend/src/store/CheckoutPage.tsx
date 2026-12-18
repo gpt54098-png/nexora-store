@@ -24,7 +24,7 @@ export default function CheckoutPage() {
     number: string;
     message: string;
     confirmation?: { required: boolean; channel: string | null; status: string };
-    deposit?: { percent: number; amount: number; status: string } | null;
+    deposit?: { percent: number; status: string; arrangement: string } | null;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +39,6 @@ export default function CheckoutPage() {
   const shipping = zone ? (isFree ? 0 : zone.fee) : 0;
   const shortfall = zone ? Math.max(0, zone.min_order - total) : 0;
   const grandTotal = total + shipping;
-  const deposit = occasion ? Math.round(grandTotal * 25) / 100 : 0;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -97,14 +96,13 @@ export default function CheckoutPage() {
 
             {done.deposit ? (
               <div className="s-receipt__ask">
-                <span>مطلوب مقدم {arNum(done.deposit.percent, 0)}٪</span>
-                <strong>{formatMoney(done.deposit.amount)}</strong>
-                <span className="s-note">بنبعتلك طريقة التحصيل على واتساب، والحجز بيتم بعد المقدم.</span>
+                <span>حجز مناسبة — مقدم {arNum(done.deposit.percent, 0)}٪</span>
+                <span className="s-note">بنكلمك نتفق على المقدم وطريقته، والحجز بيتم بعد الاتفاق.</span>
               </div>
             ) : null}
 
             <ol className="s-receipt__steps">
-              <li><span>١</span> هنكلمك على واتساب لتأكيد العنوان ووقت التسليم.</li>
+              <li><span>١</span> بنأكد الأوردر معاك قبل الشحن — العنوان ووقت التسليم.</li>
               <li><span>٢</span> المخزون بيتخصم وقت تأكيد الأوردر، ولو حاجة خلصت بنبلّغك قبل الشحن.</li>
               <li><span>٣</span> الفاتورة الضريبية بتصدر من نظام الحسابات وبتوصلك مع الطلب.</li>
             </ol>
@@ -159,7 +157,7 @@ export default function CheckoutPage() {
               <input id="co-name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required />
             </div>
             <div className="s-field">
-              <label htmlFor="co-phone">الموبايل (واتساب)</label>
+              <label htmlFor="co-phone">الموبايل</label>
               <input id="co-phone" value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" autoComplete="tel" required />
             </div>
             <div className="s-field">
@@ -194,7 +192,7 @@ export default function CheckoutPage() {
               ))}
             </div>
             <p className="s-note">
-              الشحن بيظهر على الطلب قبل التأكيد، ومجاني لما توصل للحد اللي فوق. موعد التوصيل بيتأكد على واتساب.
+              الشحن بيظهر على الطلب قبل التأكيد، ومجاني لما توصل للحد اللي فوق. موعد التوصيل بيتأكد معاك قبل الشحن.
             </p>
             {zone && shortfall > 0 ? (
               <p className="s-note s-note--danger">
@@ -203,42 +201,49 @@ export default function CheckoutPage() {
             ) : null}
 
             <h2 className="s-checkout__title">الدفع</h2>
-            <div className="s-pay" role="radiogroup" aria-label="طريقة الدفع">
-              {(methods.length ? methods : [{ key: 'cash', label: 'الدفع عند الاستلام', number: null, available: true }]).map((item) => (
-                <label
-                  key={item.key}
-                  className={
-                    's-pay__card'
-                    + (method === item.key ? ' is-on' : '')
-                    + (item.available ? '' : ' is-off')
-                  }
-                >
-                  <input
-                    type="radio"
-                    name="method"
-                    value={item.key}
-                    checked={method === item.key}
-                    disabled={!item.available}
-                    onChange={() => setMethod(item.key)}
-                  />
-                  <span className="s-pay__label">{item.label}</span>
-                  <span className={'s-pay__number' + (item.number ? '' : ' s-pay__number--plain')} dir={item.number ? 'ltr' : undefined}>
-                    {item.key === 'cash'
-                      ? 'بتدفع للمندوب عند التسليم'
-                      : (item.number ?? 'الرقم لسه ماوصلناش')}
-                  </span>
-                </label>
-              ))}
-            </div>
+            {methods.length > 1 ? (
+              <div className="s-pay" role="radiogroup" aria-label="طريقة الدفع">
+                {methods.map((item) => (
+                  <label
+                    key={item.key}
+                    className={
+                      's-pay__card'
+                      + (method === item.key ? ' is-on' : '')
+                      + (item.available ? '' : ' is-off')
+                    }
+                  >
+                    <input
+                      type="radio"
+                      name="method"
+                      value={item.key}
+                      checked={method === item.key}
+                      disabled={!item.available}
+                      onChange={() => setMethod(item.key)}
+                    />
+                    <span className="s-pay__label">{item.label}</span>
+                    <span className={'s-pay__number' + (item.number ? '' : ' s-pay__number--plain')} dir={item.number ? 'ltr' : undefined}>
+                      {item.key === 'cash'
+                        ? 'بتدفع للمندوب عند التسليم'
+                        : (item.number ?? 'الرقم لسه ماوصلناش')}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="s-pay__single">
+                <strong>{methods[0]?.label ?? 'الدفع عند الاستلام'}</strong>
+                <span className="s-note">بتدفع للمندوب وقت التسليم — مفيش دفع أونلاين.</span>
+              </p>
+            )}
             <p className="s-note">
-              الدفع عند الاستلام متاح دايمًا. فودافون كاش وإنستاباي بيتفعّلوا قريب — بنجهّز أرقام التحصيل.
+              بنأكد الأوردر معاك قبل الشحن، عشان مانبعتش حاجة لعنوان غلط.
             </p>
 
             <label className="s-check s-occasion">
               <input type="checkbox" checked={occasion} onChange={(event) => setOccasion(event.target.checked)} />
               <span>
                 <strong>أوردر مناسبة أو حفل</strong>
-                <span className="s-note">بيتحجز بمقدم ٢٥٪، وبنأكده على واتساب قبل التنفيذ.</span>
+                <span className="s-note">بيتحجز بمقدم ٢٥٪ بنتفق عليه معاك، وبنأكده قبل التنفيذ.</span>
               </span>
             </label>
 
@@ -282,7 +287,7 @@ export default function CheckoutPage() {
             {occasion ? (
               <div className="s-total-row">
                 <span>مقدم الحجز (٢٥٪)</span>
-                <span>{formatMoney(deposit)}</span>
+                <span className="s-note">بيتفق عليه معاك</span>
               </div>
             ) : null}
             <div className="s-total-row s-total-row--strong">

@@ -70,6 +70,7 @@ class StorefrontController extends Controller
                 'hours' => config('store.hours') ?: null,
             ],
             'payments' => [
+                'wallets_enabled' => (bool) config('services.payments.wallets_enabled'),
                 'vodafone_cash' => config('services.payments.vodafone_cash') ?: null,
                 'instapay' => config('services.payments.instapay') ?: null,
             ],
@@ -106,14 +107,25 @@ class StorefrontController extends Controller
     public function paymentMethods()
     {
         $methods = [
-            ['key' => 'cash', 'label' => 'الدفع عند الاستلام', 'number' => null],
-            ['key' => 'vodafone_cash', 'label' => 'فودافون كاش', 'number' => config('services.payments.vodafone_cash')],
-            ['key' => 'instapay', 'label' => 'إنستاباي', 'number' => config('services.payments.instapay')],
+            ['key' => 'cash', 'label' => 'الدفع عند الاستلام', 'number' => null, 'available' => true],
         ];
 
-        return response()->json(['methods' => array_map(fn ($method) => $method + [
-            'available' => $method['key'] === 'cash' || (bool) $method['number'],
-        ], $methods)]);
+        // The wallets exist only when they are switched on AND have a number. A method the
+        // buyer cannot use is not shown at all: it reads as something missing on a checkout.
+        if (config('services.payments.wallets_enabled')) {
+            foreach (['vodafone_cash' => 'فودافون كاش', 'instapay' => 'إنستاباي'] as $key => $label) {
+                $number = config('services.payments.'.$key);
+
+                $methods[] = [
+                    'key' => $key,
+                    'label' => $label,
+                    'number' => $number ?: null,
+                    'available' => (bool) $number,
+                ];
+            }
+        }
+
+        return response()->json(['methods' => $methods]);
     }
 
     public function order(Request $request, CheckoutService $checkout)
@@ -151,10 +163,12 @@ class StorefrontController extends Controller
                     'channel' => $result['order']->confirmation_channel,
                     'status' => $result['order']->confirmation_status,
                 ],
+                // A deposit that cannot be collected online is an arrangement, not a payment
+                // step: the percent is shown, the amount is not, because it is not payable now.
                 'deposit' => $result['order']->deposit_required ? [
                     'percent' => $result['order']->deposit_percent,
-                    'amount' => $result['order']->deposit_amount,
                     'status' => $result['order']->deposit_status,
+                    'arrangement' => 'whatsapp',
                 ] : null,
                 'invoice' => $result['order']->invoice_number ? [
                     'number' => $result['order']->invoice_number,
@@ -200,8 +214,8 @@ class StorefrontController extends Controller
                 ],
                 'deposit' => $order->deposit_required ? [
                     'percent' => $order->deposit_percent,
-                    'amount' => $order->deposit_amount,
                     'status' => $order->deposit_status,
+                    'arrangement' => 'whatsapp',
                 ] : null,
                 'invoice' => $order->invoice_number ? [
                     'number' => $order->invoice_number,

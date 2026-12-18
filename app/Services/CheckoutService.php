@@ -116,7 +116,7 @@ final class CheckoutService
                 'payment_method' => $paymentMethod,
                 'is_occasion' => $isOccasion,
                 'confirmation_required' => $needsConfirmation,
-                'confirmation_channel' => $needsConfirmation ? 'whatsapp' : null,
+                'confirmation_channel' => null, // the channel is Bilal's to choose; the order still needs confirming
                 'confirmation_status' => $needsConfirmation ? 'pending' : 'none',
                 'deposit_required' => $isOccasion,
                 'deposit_percent' => $isOccasion ? DeliveryService::OCCASION_DEPOSIT_PERCENT : null,
@@ -232,8 +232,12 @@ final class CheckoutService
             throw new BusinessException('طريقة الدفع دي مش متاحة.');
         }
 
-        if (in_array($method, ['vodafone_cash', 'instapay'], true) && ! config('services.payments.'.$method)) {
-            throw new BusinessException('طريقة الدفع دي لسه ما اشتغلتش — اختار الدفع عند الاستلام دلوقتي.');
+        if (in_array($method, ['vodafone_cash', 'instapay'], true)) {
+            $usable = config('services.payments.wallets_enabled') && config('services.payments.'.$method);
+
+            if (! $usable) {
+                throw new BusinessException('الدفع عند الاستلام بس دلوقتي — المحافظ مش متاحة.');
+            }
         }
     }
 

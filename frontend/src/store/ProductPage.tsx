@@ -206,7 +206,7 @@ export default function ProductPage({ id }: { id: number }) {
 
             <ul className="s-pdp__points">
               <li><IconTruck size={16} /> توصيل نفس اليوم داخل القاهرة، وباقي المحافظات ٤٨ ساعة</li>
-              <li><IconCheck size={16} /> الدفع عند الاستلام أو محفظة إلكترونية</li>
+              <li><IconCheck size={16} /> الدفع عند الاستلام — بتدفع للمندوب وقت التسليم</li>
               <li><IconCheck size={16} /> الفاتورة الضريبية بتصدر من نظام الحسابات</li>
             </ul>
           </div>

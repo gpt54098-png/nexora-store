@@ -134,8 +134,7 @@ class DeliveryAndPaymentTest extends TestCase
 
     public function test_a_payment_method_without_a_number_cannot_take_an_order(): void
     {
-        config()->set('services.payments.vodafone_cash', null);
-        config()->set('services.payments.instapay', null);
+        config()->set('services.payments.wallets_enabled', false);
 
         $product = $this->product(100);
 
@@ -150,18 +149,47 @@ class DeliveryAndPaymentTest extends TestCase
         $this->assertSame(0, Order::query()->count());
     }
 
-    public function test_the_payment_list_shows_unready_methods_instead_of_hiding_them(): void
+    public function test_the_store_launches_with_cash_on_delivery_only(): void
     {
+        // بلال مالوش حسابات محافظ: طريقة دفع مش قابلة للاستخدام على صفحة الدفع بتخسّر
+        // تحويلات، فمابتظهرش خالص — لا ظاهرة ولا مقفولة.
+        config()->set('services.payments.wallets_enabled', false);
+
+        $methods = $this->getJson('/api/store/payment-methods')->assertStatus(200)->json('methods');
+
+        $this->assertCount(1, $methods);
+        $this->assertSame('cash', $methods[0]['key']);
+    }
+
+    public function test_the_wallets_come_back_with_a_toggle_and_a_number(): void
+    {
+        config()->set('services.payments.wallets_enabled', true);
         config()->set('services.payments.vodafone_cash', null);
         config()->set('services.payments.instapay', '01000000000');
 
-        $methods = collect($this->getJson('/api/store/payment-methods')->assertStatus(200)->json('methods'))->keyBy('key');
+        $methods = collect($this->getJson('/api/store/payment-methods')->json('methods'))->keyBy('key');
 
         $this->assertTrue($methods['cash']['available']);
-        $this->assertFalse($methods['vodafone_cash']['available'], 'موجودة في القايمة بس مش جاهزة');
+        $this->assertFalse($methods['vodafone_cash']['available'], 'مفتوحة بس بدون رقم = مش جاهزة');
         $this->assertNull($methods['vodafone_cash']['number']);
         $this->assertTrue($methods['instapay']['available']);
         $this->assertSame('01000000000', $methods['instapay']['number']);
+    }
+
+    public function test_a_wallet_order_is_refused_even_when_a_number_exists_while_wallets_are_off(): void
+    {
+        config()->set('services.payments.wallets_enabled', false);
+        config()->set('services.payments.instapay', '01000000000');
+
+        $product = $this->product(100);
+
+        $this->postJson('/api/store/orders', [
+            'customer_name' => 'عميل', 'phone' => '01000000000',
+            'payment_method' => 'instapay',
+            'items' => [['product_id' => $product->id, 'unit' => 'piece', 'quantity' => 3]],
+        ])->assertStatus(422);
+
+        $this->assertSame(0, Order::query()->count());
     }
 
     public function test_cash_on_delivery_needs_a_whatsapp_confirmation_before_dispatch(): void
@@ -176,7 +204,7 @@ class DeliveryAndPaymentTest extends TestCase
 
         $order = Order::firstOrFail();
         $this->assertTrue($order->confirmation_required);
-        $this->assertSame('whatsapp', $order->confirmation_channel);
+        $this->assertNull($order->confirmation_channel, 'القناة قرار بلال — مفيش رقم ولا قناة مفترضة');
         $this->assertSame('pending', $order->confirmation_status);
     }
 
@@ -200,20 +228,23 @@ class DeliveryAndPaymentTest extends TestCase
         $this->assertTrue($order->confirmation_required, 'المناسبات بتتأكد على واتساب كمان');
     }
 
-    public function test_a_prepaid_occasion_order_still_takes_the_deposit(): void
+    public function test_the_deposit_is_an_arrangement_not_a_payable_amount(): void
     {
-        config()->set('services.payments.instapay', '01000000000');
+        // مفيش قناة دفع أونلاين، فالمقدم بيتفق عليه على واتساب: النسبة بتظهر، والمبلغ
+        // مابيتعرضش كأنه مستحق دلوقتي.
         $product = $this->product(100);
 
-        $this->postJson('/api/store/orders', [
+        $response = $this->postJson('/api/store/orders', [
             'customer_name' => 'عميل', 'phone' => '01000000000',
-            'payment_method' => 'instapay',
+            'payment_method' => 'cash',
             'is_occasion' => true,
             'items' => [['product_id' => $product->id, 'unit' => 'piece', 'quantity' => 2]],
         ])->assertStatus(201);
 
-        $order = Order::firstOrFail();
-        $this->assertSame(50.0, $order->deposit_amount);
-        $this->assertTrue($order->confirmation_required);
+        $response->assertJsonPath('order.deposit.percent', 25);
+        $response->assertJsonPath('order.deposit.arrangement', 'whatsapp');
+        $this->assertArrayNotHasKey('amount', $response->json('order.deposit'));
+
+        $this->assertTrue(Order::firstOrFail()->deposit_required, 'العلامة بتفضل على الأوردر');
     }
 }

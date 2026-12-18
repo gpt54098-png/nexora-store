@@ -21,6 +21,11 @@ return [
      * instead of hiding it, and an order cannot be placed against it.
      */
     'payments' => [
+        // Bilal has no wallet accounts, so the store launches cash-on-delivery only. The
+        // wallet methods stay wired: turning them on is a toggle plus a number, not a
+        // rebuild. While off they are not returned to the storefront at all — a payment
+        // option the buyer cannot use costs conversions.
+        'wallets_enabled' => env('PAYMENT_WALLETS_ENABLED', false),
         'vodafone_cash' => env('PAYMENT_VODAFONE_CASH'),
         'instapay' => env('PAYMENT_INSTAPAY'),
     ],

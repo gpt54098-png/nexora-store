@@ -1403,3 +1403,13 @@
   .s-pay { grid-template-columns: 1fr; }
 }
 .s-pay__number--plain { color: var(--s-ink-muted); }
+.s-pay__single {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-lg);
+  background: var(--s-bg-alt);
+}
+.s-pay__single strong { font-size: var(--fs-sm); color: var(--s-ink); }

@@ -53,6 +53,8 @@ export type TrackedOrder = {
   placed_at: string | null;
   items: { name: string; quantity_base: number; line_total: number }[];
   invoice: { number: string; status: string; url: string | null } | null;
+  confirmation?: { required: boolean; channel: string | null; status: string };
+  deposit?: { percent: number; status: string; arrangement: string } | null;
 };
 
 export type DeliveryZone = {

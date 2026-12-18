@@ -89,9 +89,7 @@ export default function Account() {
           </div>
           {contact.whatsapp ? (
             <a className="s-btn s-btn--primary" href={`https://wa.me/${contact.whatsapp.replace(/\D/g, '')}`} style={{ justifySelf: 'start' }}>اطلب حساب تاجر</a>
-          ) : (
-            <span className="s-note">رقم الواتساب بيتسجل قريب — تقدر تطلب حساب تاجر من الفرع.</span>
-          )}
+          ) : null}
         </div>
 
         <p className="s-note" style={{ marginTop: 'var(--sp-6)' }}>

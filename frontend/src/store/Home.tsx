@@ -187,7 +187,7 @@ export default function Home() {
               <span className="store-eyebrow" style={{ color: 'var(--s-gold-soft)' }}>عروض الكراتين والعبوات</span>
               <h2 className="s-banner__title">سعر الجملة يبدأ من الكرتونة</h2>
               <p className="s-banner__text">
-                الكرتونة بتوفر عن سعر القطعة، وبتتحدد على حسب الكمية والصنف. الأسعار دي للعرض وبتتأكد على واتساب قبل الشحن.
+                الكرتونة بتوفر عن سعر القطعة، وبتتحدد على حسب الكمية والصنف. الأسعار دي للعرض وبتتأكد معانا قبل الشحن.
               </p>
               <ul className="s-banner__list">
                 {cartons.map((product) => (
@@ -226,9 +226,7 @@ export default function Home() {
                 <a className="s-btn s-btn--primary s-btn--lg" href={`https://wa.me/${contact.whatsapp.replace(/\D/g, '')}`} style={{ justifySelf: 'start' }}>
                   اطلب حساب تاجر
                 </a>
-              ) : (
-                <span className="s-note">طلب حساب التاجر بيتفتح مع رقم الواتساب — قريب.</span>
-              )}
+              ) : null}
             </div>
           </div>
         </div>
