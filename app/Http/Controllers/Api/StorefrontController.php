@@ -176,7 +176,13 @@ class StorefrontController extends Controller
 
         $inside = (float) ($product->box_quantity ?? 0);
 
-        return $inside > 1 ? 'علبة '.rtrim(rtrim(number_format($inside, 0, '.', ''), '0')).' قطعة' : 'قطعة';
+        return $inside > 1 ? 'علبة '.$this->number($inside).' قطعة' : 'قطعة';
+    }
+
+    /** 250 stays 250 — only decimal zeros are trimmed (250.00 → 250, not 25). */
+    private function number(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
     }
 
     /** ربع / نص / كيلو / وزن حر — كل سعر محسوب على السيرفر. */
@@ -194,7 +200,7 @@ class StorefrontController extends Controller
                 ];
             }
 
-            $options[] = ['unit' => 'gram', 'label' => 'وزن حر (جرام)', 'quantity' => null, 'price' => $product->retail_price === null ? null : round($product->retail_price / 1000, 4)];
+            $options[] = ['unit' => 'gram', 'label' => 'وزن حر — للجرام', 'quantity' => null, 'price' => $product->retail_price === null ? null : round($product->retail_price / 1000, 4)];
         } else {
             $options[] = ['unit' => 'piece', 'label' => 'قطعة', 'quantity' => 1, 'price' => $product->retail_price];
         }
@@ -202,9 +208,7 @@ class StorefrontController extends Controller
         if ($product->box_quantity && $product->box_price !== null) {
             // "بوكس" alone says nothing; the customer needs to know what is inside.
             $inside = (float) $product->box_quantity;
-            $label = $product->sale_mode === 'weight'
-                ? 'علبة '.rtrim(rtrim(number_format($inside, 0, '.', ''), '0')).' جرام'
-                : 'علبة '.rtrim(rtrim(number_format($inside, 0, '.', ''), '0')).' قطعة';
+            $label = 'علبة '.$this->number($inside).($product->sale_mode === 'weight' ? ' جرام' : ' قطعة');
 
             $options[] = ['unit' => 'box', 'label' => $label, 'quantity' => $inside, 'price' => $product->box_price];
         }

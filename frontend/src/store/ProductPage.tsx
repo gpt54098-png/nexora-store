@@ -10,6 +10,7 @@ export default function ProductPage({ id }: { id: number }) {
   const [related, setRelated] = useState<Product[]>([]);
   const [unit, setUnit] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
+  const [grams, setGrams] = useState(250);
   const [error, setError] = useState(false);
   const { add } = useCart();
 
@@ -33,6 +34,9 @@ export default function ProductPage({ id }: { id: number }) {
 
   const options = useMemo(() => (product ? optionsFor(product) : []), [product]);
   const selected = options.find((option) => option.unit === unit) ?? options[0];
+  const isGram = selected?.unit === 'gram';
+  const taken = isGram ? grams : quantity;
+  const lineTotal = (selected?.price ?? 0) * taken;
 
   if (error) {
     return (
@@ -100,7 +104,7 @@ export default function ProductPage({ id }: { id: number }) {
 
             <div className="s-buybox__price">
               <span className="s-price">{formatMoney(price)}</span>
-              <span>{selected?.label ?? ''}</span>
+              <span>{selected?.label ?? ''}{isGram ? ' / جرام' : ''}</span>
             </div>
 
             {product.description && <p className="s-buybox__desc">{product.description}</p>}
@@ -118,21 +122,38 @@ export default function ProductPage({ id }: { id: number }) {
                   disabled={option.price === null}
                 >
                   <span className="s-unit__label">{option.label}</span>
-                  <span className="s-unit__price">{formatMoney(option.price)}</span>
+                  <span className="s-unit__price">
+                    {formatMoney(option.price)}
+                    {option.unit === 'gram' ? ' / جرام' : ''}
+                  </span>
                 </button>
               ))}
             </div>
 
             <div className="s-buybar">
-              <div className="s-stepper">
-                <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} disabled={quantity <= 1} aria-label="تقليل">
-                  <IconMinus size={16} />
-                </button>
-                <span>{quantity}</span>
-                <button type="button" onClick={() => setQuantity((value) => value + 1)} aria-label="زيادة">
-                  <IconPlus size={16} />
-                </button>
-              </div>
+              {isGram ? (
+                <div className="s-field" style={{ maxWidth: 200 }}>
+                  <label htmlFor="grams">الوزن بالجرام</label>
+                  <input
+                    id="grams"
+                    type="number"
+                    min={50}
+                    step={50}
+                    value={grams}
+                    onChange={(event) => setGrams(Math.max(50, Number(event.target.value) || 0))}
+                  />
+                </div>
+              ) : (
+                <div className="s-stepper">
+                  <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} disabled={quantity <= 1} aria-label="تقليل">
+                    <IconMinus size={16} />
+                  </button>
+                  <span>{quantity}</span>
+                  <button type="button" onClick={() => setQuantity((value) => value + 1)} aria-label="زيادة">
+                    <IconPlus size={16} />
+                  </button>
+                </div>
+              )}
 
               <button
                 className="s-btn s-btn--primary s-btn--lg"
@@ -146,12 +167,12 @@ export default function ProductPage({ id }: { id: number }) {
                     image: product.image_path,
                     unit: selected.unit,
                     unit_label: selected.label,
-                    quantity,
+                    quantity: taken,
                     price: selected.price ?? 0,
                   });
                 }}
               >
-                {product.is_out ? 'خلص حاليًا' : `أضف للسلة — ${formatMoney((selected?.price ?? 0) * quantity)}`}
+                {product.is_out ? 'خلص حاليًا' : `أضف للسلة — ${formatMoney(lineTotal)}`}
               </button>
             </div>
 

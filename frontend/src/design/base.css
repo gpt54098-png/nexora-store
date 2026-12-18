@@ -9,7 +9,8 @@
   line-height: var(--lh-body);
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
-  padding-bottom: 0;
+  /* the fixed tab bar must never cover the last row of content on phones */
+  padding-bottom: calc(var(--h-tabbar) + env(safe-area-inset-bottom) + var(--sp-4));
 }
 
 .store-root *,
@@ -88,6 +89,7 @@
 .store-link:hover { color: var(--s-gold-ink); border-color: var(--s-gold); }
 
 @media (min-width: 768px) {
+  .store-root { padding-bottom: 0; }
   .store-container { padding-inline: var(--sp-8); }
   .store-section { padding-block: var(--sp-16); }
 }
