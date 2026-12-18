@@ -20,6 +20,7 @@ Route::get('/store/categories', [StorefrontController::class, 'categories']);
 Route::get('/store/products', [StorefrontController::class, 'products']);
 Route::get('/store/products/{product}', [StorefrontController::class, 'show']);
 Route::post('/store/orders', [StorefrontController::class, 'order']);
+Route::get('/store/orders/{number}', [StorefrontController::class, 'track']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);

@@ -1,0 +1,242 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\BusinessException;
+use App\Integration\ErpClient;
+use App\Integration\ErpRejectedException;
+use App\Integration\ErpUnavailableException;
+use App\Models\IntegrationLog;
+use App\Models\Order;
+use App\Models\Trader;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Checkout with the ERP as the owner of stock and invoices.
+ *
+ * When the ERP is connected the store never deducts stock and never invents an
+ * invoice: it creates the order as pending_sync, asks the ERP, and mirrors the
+ * answer. When no ERP is configured (a shop running standalone) it falls back to
+ * the local order flow that already exists.
+ */
+final class CheckoutService
+{
+    public function __construct(
+        private readonly OrderService $orders,
+        private readonly ErpClient $erp,
+    ) {}
+
+    /** @return array{order:Order,state:string,http:int,message:string} */
+    public function place(array $payload, ?User $user = null): array
+    {
+        if (! config('services.erp.enabled')) {
+            $order = $this->orders->create($payload, $user);
+
+            return ['order' => $order, 'state' => 'local', 'http' => 201, 'message' => 'اتسجل الأوردر.'];
+        }
+
+        $trader = isset($payload['trader_id']) && $payload['trader_id']
+            ? Trader::query()->find($payload['trader_id'])
+            : null;
+
+        $lines = $this->orders->quote($payload['items'], $trader);
+
+        if (empty($lines)) {
+            throw new BusinessException('الأوردر فاضي — ضيف صنف واحد على الأقل.');
+        }
+
+        $externalId = (string) Str::ulid();
+
+        $order = DB::transaction(function () use ($payload, $lines, $externalId, $trader) {
+            $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
+
+            $order = Order::create([
+                'number' => 'TMP-'.$externalId,
+                'external_id' => $externalId,
+                'channel' => $payload['channel'] ?? 'online',
+                'status' => 'new',
+                'sync_state' => 'pending_sync',
+                'trader_id' => $trader?->id,
+                'customer_name' => $payload['customer_name'],
+                'phone' => $payload['phone'],
+                'address' => $payload['address'] ?? null,
+                'shipping_zone_id' => $payload['shipping_zone_id'] ?? null,
+                'subtotal' => $subtotal,
+                'total' => $subtotal,
+                'payment_method' => $payload['payment_method'] ?? 'cash',
+                'notes' => $payload['notes'] ?? null,
+            ]);
+
+            $order->update(['number' => 'SO-'.now()->format('ymd').'-'.str_pad((string) $order->id, 5, '0', STR_PAD_LEFT)]);
+
+            foreach ($lines as $line) {
+                $order->items()->create([
+                    'product_id' => $line['product']->id,
+                    'name_snapshot' => $line['product']->name,
+                    'unit_code' => $line['unit_code'],
+                    'quantity_base' => $line['quantity_base'],
+                    'unit_price_base' => $line['unit_price_base'],
+                    'line_total' => $line['line_total'],
+                    'meta' => ['unit_label' => $line['label'], 'unit_price' => $line['unit_price']],
+                ]);
+            }
+
+            return $order->load('items');
+        }, 3);
+
+        return $this->push($order);
+    }
+
+    /** Send (or re-send) a pending order to the ERP. Safe to call twice. */
+    public function push(Order $order): array
+    {
+        $payload = $this->payload($order);
+
+        try {
+            $this->erp->reserve($order->external_id, $payload['items']);
+            $result = $this->erp->createOrder($payload, $order->external_id);
+
+            $this->log('to_erp', 'POST /v1/orders', $order->external_id, 200, true, $payload);
+
+            $order->update([
+                'sync_state' => 'confirmed',
+                'status' => 'accepted',
+                'erp_order_id' => $result['erp_order_id'] ?? null,
+                'invoice_number' => $result['invoice']['number'] ?? null,
+                'invoice_status' => $result['invoice']['status'] ?? null,
+                'invoice_url' => $result['invoice']['url'] ?? null,
+                'sync_attempts' => $order->sync_attempts + 1,
+                'last_sync_error' => null,
+                'last_sync_at' => now(),
+            ]);
+
+            return [
+                'order' => $order->fresh('items'),
+                'state' => 'confirmed',
+                'http' => 201,
+                'message' => 'اتأكد أوردرك رقم '.$order->number.'، والفاتورة رقم '.($result['invoice']['number'] ?? '—').'.',
+            ];
+        } catch (ErpRejectedException $rejection) {
+            $this->log('to_erp', 'POST /v1/orders', $order->external_id, 422, false, $payload, $rejection->getMessage());
+
+            [$state, $http, $message] = match ($rejection->reason) {
+                'out_of_stock' => ['rejected_out_of_stock', 409, 'الصنف ده خلص قبل ما نأكد طلبك. مفيش حاجة اتخصمت، ونقدر نقترح بديل.'],
+                'credit_limit' => ['rejected_credit', 422, 'الأوردر اتعدى حد الائتمان. محتاج تحصيل قبل أوردر جديد.'],
+                default => ['failed_needs_review', 422, $rejection->getMessage()],
+            };
+
+            $order->update([
+                'sync_state' => $state,
+                'status' => 'cancelled',
+                'cancelled_at' => now(),
+                'cancel_reason' => $rejection->getMessage(),
+                'sync_attempts' => $order->sync_attempts + 1,
+                'last_sync_error' => $rejection->getMessage(),
+                'last_sync_at' => now(),
+            ]);
+
+            return ['order' => $order->fresh('items'), 'state' => $state, 'http' => $http, 'message' => $message];
+        } catch (ErpUnavailableException $unavailable) {
+            $this->log('to_erp', 'POST /v1/orders', $order->external_id, null, false, $payload, $unavailable->getMessage());
+
+            $order->update([
+                'sync_attempts' => $order->sync_attempts + 1,
+                'last_sync_error' => $unavailable->getMessage(),
+                'last_sync_at' => now(),
+            ]);
+
+            return [
+                'order' => $order->fresh('items'),
+                'state' => 'pending_sync',
+                'http' => 202,
+                'message' => 'استلمنا طلبك رقم '.$order->number.' — بانتظار تأكيد المخزن، وهنكلمك على واتساب. مفيش أي مبلغ اتخصم.',
+            ];
+        }
+    }
+
+    /**
+     * Retry every pending order. Asks the ERP first, so an order the ERP already
+     * accepted (but whose reply was lost) is confirmed instead of created twice.
+     */
+    public function syncPending(int $limit = 50): array
+    {
+        $confirmed = 0;
+        $stillPending = 0;
+
+        $pending = Order::query()
+            ->where('sync_state', 'pending_sync')
+            ->where('sync_attempts', '<', 8)
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+
+        foreach ($pending as $order) {
+            $existing = null;
+
+            try {
+                $existing = $this->erp->findOrder($order->external_id);
+            } catch (ErpUnavailableException) {
+                $stillPending++;
+
+                continue;
+            }
+
+            if ($existing) {
+                $order->update([
+                    'sync_state' => 'confirmed',
+                    'status' => 'accepted',
+                    'erp_order_id' => $existing['erp_order_id'] ?? null,
+                    'invoice_number' => $existing['invoice']['number'] ?? null,
+                    'invoice_status' => $existing['invoice']['status'] ?? null,
+                    'invoice_url' => $existing['invoice']['url'] ?? null,
+                    'last_sync_error' => null,
+                    'last_sync_at' => now(),
+                ]);
+                $confirmed++;
+
+                continue;
+            }
+
+            $result = $this->push($order);
+            $result['state'] === 'confirmed' ? $confirmed++ : $stillPending++;
+        }
+
+        return ['confirmed' => $confirmed, 'pending' => $stillPending];
+    }
+
+    private function payload(Order $order): array
+    {
+        return [
+            'external_id' => $order->external_id,
+            'trader_id' => $order->trader_id,
+            'customer' => [
+                'name' => $order->customer_name,
+                'phone' => $order->phone,
+                'address' => $order->address,
+            ],
+            'payment_method' => $order->payment_method,
+            'total' => (float) $order->total,
+            'items' => $order->items->map(fn ($item) => [
+                'product_id' => $item->product_id,
+                'unit' => $item->unit_code,
+                'quantity' => (float) $item->quantity_base,
+                'line_total' => (float) $item->line_total,
+            ])->all(),
+        ];
+    }
+
+    private function log(string $direction, string $endpoint, string $key, ?int $status, bool $ok, array $payload, ?string $error = null): void
+    {
+        IntegrationLog::create([
+            'direction' => $direction,
+            'endpoint' => $endpoint,
+            'idempotency_key' => $key,
+            'status_code' => $status,
+            'ok' => $ok,
+            'error' => $error,
+            'payload' => ['items' => count($payload['items'] ?? []), 'total' => $payload['total'] ?? null],
+        ]);
+    }
+}

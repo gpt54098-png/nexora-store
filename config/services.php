@@ -14,6 +14,13 @@ return [
     |
     */
 
+    'erp' => [
+        'enabled' => env('ERP_ENABLED', false),
+        'base_url' => env('ERP_BASE_URL'),
+        'api_key' => env('ERP_API_KEY'),
+        'timeout' => env('ERP_TIMEOUT', 8),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

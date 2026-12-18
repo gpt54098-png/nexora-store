@@ -201,6 +201,15 @@ final class OrderService
         return $cancelled;
     }
 
+    /**
+     * Price a basket without creating anything: used by the checkout to build the
+     * ERP payload with prices the store computed, before any network call.
+     */
+    public function quote(array $items, ?Trader $trader = null): array
+    {
+        return collect($items)->map(fn (array $line) => $this->resolveLine($line, $trader))->all();
+    }
+
     private function resolveLine(array $line, ?Trader $trader): array
     {
         $product = Product::query()->where('is_active', true)->find($line['product_id'] ?? null);

@@ -1,0 +1,134 @@
+<?php
+
+namespace Tests\Feature\Integration;
+
+use App\Integration\ErpClient;
+use App\Integration\Testing\FakeErpClient;
+use App\Models\Order;
+use App\Models\Product;
+use App\Services\StockService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * سيناريوهات فشل الاتصال وإعادة المحاولة — مكتوبة قبل كود الربط.
+ * القاعدة: الستور مايخصمش مخزون ومايعلنش «تم البيع» قبل تأكيد الـERP.
+ */
+class CheckoutSyncTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private FakeErpClient $erp;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config()->set('services.erp.enabled', true);
+        $this->erp = new FakeErpClient;
+        $this->app->instance(ErpClient::class, $this->erp);
+    }
+
+    private function product(float $stock = 10): Product
+    {
+        $product = Product::create(['name' => 'شيكولاتة تجريبية', 'sale_mode' => 'piece', 'retail_price' => 100]);
+        app(StockService::class)->setAbsolute($product, $stock, 'opening');
+
+        return $product;
+    }
+
+    private function order(Product $product, float $quantity = 2): \Illuminate\Testing\TestResponse
+    {
+        return $this->postJson('/api/store/orders', [
+            'customer_name' => 'عميل تجريبي',
+            'phone' => '01000000000',
+            'items' => [['product_id' => $product->id, 'unit' => 'piece', 'quantity' => $quantity]],
+        ]);
+    }
+
+    public function test_erp_down_leaves_the_order_pending_and_deducts_no_stock(): void
+    {
+        $product = $this->product(10);
+        $this->erp->failWith = 'down';
+
+        $response = $this->order($product);
+
+        $response->assertStatus(202);
+        $this->assertStringNotContainsString('تم البيع', $response->json('message'));
+        $this->assertStringContainsString('تأكيد', $response->json('message'));
+
+        $order = Order::firstOrFail();
+        $this->assertSame('pending_sync', $order->sync_state);
+        $this->assertSame(10.0, app(StockService::class)->available($product->id), 'مفيش خصم مخزون في الستور');
+        $this->assertSame(1, $order->sync_attempts);
+    }
+
+    public function test_a_lost_reply_does_not_create_a_second_erp_order(): void
+    {
+        $product = $this->product(10);
+        $this->erp->loseReply = true;
+
+        $this->order($product)->assertStatus(202);
+        $externalId = Order::firstOrFail()->external_id;
+        $this->assertSame('pending_sync', Order::firstOrFail()->sync_state);
+
+        // الرد ضاع → الستور بيعيد المحاولة بنفس المفتاح.
+        $this->erp->loseReply = false;
+        $this->artisan('nexora:sync-orders')->assertSuccessful();
+
+        $order = Order::firstOrFail();
+        $this->assertSame($externalId, $order->external_id);
+        $this->assertSame('confirmed', $order->sync_state);
+        $this->assertCount(1, $this->erp->orders, 'الـERP مايعملش أوردر تاني بنفس المفتاح');
+    }
+
+    public function test_erp_stock_rejection_is_final_with_a_clear_arabic_message(): void
+    {
+        $product = $this->product(1);
+        $this->erp->failWith = 'out_of_stock';
+
+        $response = $this->order($product);
+
+        $response->assertStatus(409);
+        $this->assertStringContainsString('خلص', $response->json('message'));
+
+        $order = Order::firstOrFail();
+        $this->assertSame('rejected_out_of_stock', $order->sync_state);
+        $this->assertSame('cancelled', $order->status);
+        $this->assertSame(1.0, app(StockService::class)->available($product->id));
+    }
+
+    public function test_erp_credit_rejection_is_distinct_from_a_stock_rejection(): void
+    {
+        $product = $this->product(50);
+        $this->erp->failWith = 'credit';
+
+        $response = $this->order($product);
+
+        $response->assertStatus(422);
+        $this->assertStringContainsString('ائتمان', $response->json('message'));
+
+        $order = Order::firstOrFail();
+        $this->assertSame('rejected_credit', $order->sync_state);
+        $this->assertNotSame('rejected_out_of_stock', $order->sync_state);
+    }
+
+    public function test_the_erp_invoice_number_and_link_are_stored_and_shown_to_the_customer(): void
+    {
+        $product = $this->product(10);
+
+        $this->order($product)->assertCreated();
+
+        $order = Order::firstOrFail();
+        $this->assertSame('confirmed', $order->sync_state);
+        $this->assertSame('INV-2026-000123', $order->invoice_number);
+        $this->assertSame('issued', $order->invoice_status);
+        $this->assertStringContainsString('/invoices/', (string) $order->invoice_url);
+
+        // العميل بيتابع طلبه برقمه وموبايله ويشوف الفاتورة.
+        $this->getJson('/api/store/orders/'.$order->number.'?phone=01000000000')
+            ->assertOk()
+            ->assertJsonPath('order.invoice.number', 'INV-2026-000123')
+            ->assertJsonPath('order.invoice.url', $order->invoice_url);
+    }
+}

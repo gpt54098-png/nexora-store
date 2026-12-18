@@ -30,9 +30,12 @@ class Order extends Model
     ];
 
     protected $fillable = [
-        'number', 'channel', 'status', 'trader_id', 'customer_name', 'phone', 'address',
+        'number', 'external_id', 'channel', 'status', 'sync_state', 'trader_id',
+        'customer_name', 'phone', 'address',
         'shipping_zone_id', 'subtotal', 'shipping_fee', 'discount', 'total',
         'payment_method', 'notes', 'stock_returned_at', 'cancelled_at', 'cancel_reason',
+        'erp_order_id', 'invoice_number', 'invoice_status', 'invoice_url',
+        'sync_attempts', 'last_sync_error', 'last_sync_at',
     ];
 
     protected $casts = [
@@ -42,6 +45,8 @@ class Order extends Model
         'total' => 'float',
         'stock_returned_at' => 'datetime',
         'cancelled_at' => 'datetime',
+        'last_sync_at' => 'datetime',
+        'sync_attempts' => 'integer',
     ];
 
     public function items(): HasMany

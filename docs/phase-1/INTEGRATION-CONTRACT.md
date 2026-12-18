@@ -99,3 +99,112 @@ draft → placed → pending_sync → confirmed → preparing → out_for_delive
 3. هل عنده مفهوم «حجز مخزون» (reservation) ولا خصم فوري بس؟
 4. بيبعت webhooks ولا polling بس؟
 5. هل يقدر يرجّع `stock_version` (رقم يزيد مع كل تغيير)؟ ده اللي بيخلي الـreplica تعرف إنها قديمة.
+
+---
+
+# العقد التفصيلي للخمسة الحرجة (بعد ADR-002)
+
+كل واحدة من الخمسة دول لازم الاتنين (الستور والـERP) يشتغلوا عليها بنفس الشكل. كل نداء كتابة بيحمل `Idempotency-Key` = `external_id` بتاع الأوردر.
+
+## 1) إنشاء الطلب
+
+```
+POST /v1/orders
+Idempotency-Key: 01JXXXX... (external_id)
+```
+
+**المدخلات**
+
+| الحقل | نوع | ملاحظة |
+| --- | --- | --- |
+| `external_id` | string(26) | ULID من الستور، ثابت للأبد |
+| `store_order_number` | string | رقم الستور للعرض (SO-YYMMDD-NNNNN) |
+| `erp_customer_id` | string? | للتاجر؛ فاضي للعميل العادي |
+| `customer` | {name, phone, address} | |
+| `items[]` | {product_id, unit, quantity, unit_price, line_total} | الأسعار محسوبة في الستور ومعروضة في `prices_ack` |
+| `total` | decimal | |
+| `payment_method` | cash \| wallet \| credit | |
+| `reservation_id` | string? | من الخطوة ٣ |
+
+**المخرجات (200/201)**
+
+```json
+{"erp_order_id":"ERP-00042","status":"confirmed",
+ "invoice":{"number":"INV-2026-000123","status":"issued","url":"https://erp/.../INV-2026-000123.pdf"},
+ "total":1080.00}
+```
+
+**الأخطاء**
+
+| الكود | المعنى | سلوك الستور |
+| --- | --- | --- |
+| `409 out_of_stock` | كمية غير متاحة | رفض نهائي + رسالة «خلص» |
+| `422 credit_limit` | تعدّى الائتمان | رفض نهائي + رسالة «ائتمان» |
+| `422 validation` | بيانات ناقصة/غلط | رفض نهائي + تنبيه للمطوّر (خطأ تكامل) |
+| `5xx` / timeout | الـERP وقع | `pending_sync` + إعادة محاولة بنفس المفتاح |
+
+**Idempotency:** نفس المفتاح → نفس الرد، مفيش أوردر تاني. ده متغطي باختبار `test_a_lost_reply_does_not_create_a_second_erp_order`.
+
+## 2) التحقق من السعر (Price Authority)
+
+```
+GET /v1/prices?product_ids=1,2,3&erp_customer_id=TRD-77
+```
+
+**المدخلات:** `product_ids[]` · `erp_customer_id?` · `at` (تاريخ للأسعار السارية)
+**المخرجات:** `items[]: {product_id, price, carton_price, price_source, valid_from, valid_to}`
+**الفشل:** لو الـERP وقع → الستور بيعرض آخر سعر معروف **بوسم «آخر تحديث HH:MM»**، ومابيبيعش بسعر خاص قديم؛ بيرجع لسعر الجملة المعلن لو السعر الخاص أقدم من ٢٤ ساعة.
+
+**قاعدة:** الستور بيحسب ويعرض، لكن **السعر المعتمد هو اللي بيرجع من الـERP مع تأكيد الأوردر**. لو اختلف → الستور يعتمد رد الـERP ويبلّغ العميل بالفرق قبل التحصيل.
+
+## 3) حجز المخزون
+
+```
+POST /v1/reservations
+Idempotency-Key: <external_id>:reservation
+```
+
+**المدخلات:** `external_id, items[{product_id, quantity}], ttl_seconds (افتراضي 900)`
+**المخرجات:** `{reservation_id, status: held|rejected, expires_at}`
+**الفشل:**
+- `409` → نفس معالجة رفض المخزون (نهائي).
+- `5xx`/timeout → الطلب `pending_sync`، **مفيش خصم**، وإعادة المحاولة بنفس مفتاح الحجز.
+- الحجز المنتهي (`expires_at` عدّى) → الستور بيعيد الحجز قبل التأكيد، ولو فشل → `rejected_out_of_stock`.
+
+**قاعدة ADR-001:** الحجز والخصم **في الـERP**؛ الستور مابيخصمش محليًا وهو مربوط.
+
+## 4) إصدار الفاتورة
+
+الفاتورة **مش endpoint مستقل** — بتيجي مع رد تأكيد الأوردر، وبتتحدّث بـwebhook.
+
+```
+POST /v1/orders        → invoice{number,status,url}
+webhook order.invoice_issued → {external_id, invoice{number,status,url}}
+GET /v1/orders/{external_id} → invoice{...}   (للمطابقة)
+```
+
+**المدخلات:** مفيش — الفاتورة نتيجة إنشاء الأوردر في الـERP.
+**المخرجات عندنا:** `orders.invoice_number`, `orders.invoice_status`, `orders.invoice_url`.
+**الفشل:** الـERP أنشأ الأوردر وما أصدرش فاتورة بعد → `invoice_status = pending`، والستور بيعرض «الفاتورة بتتجهز» وبيحدّثها بـwebhook أو بالمطابقة. **الستور مايولّدش رقم فاتورة أبدًا.**
+**العميل:** يشوفها من `GET /api/store/orders/{number}?phone=` (متغطي باختبار `test_the_erp_invoice_number_and_link_are_stored_and_shown_to_the_customer`).
+
+## 5) ربط التاجر
+
+```
+GET /v1/traders/{erp_customer_id}
+```
+
+**المدخلات:** `erp_customer_id`
+**المخرجات:** `{erp_customer_id, name, company, phone, credit_limit, balance, classification, rep_id, price_list_id}`
+**الفشل:** الـERP وقع → الستور بيعرض بيانات التاجر المخزّنة (cache) بوسم «آخر تحديث»، **ويمنع أوردرات الآجل** لحد ما الـERP يرجع (لأن قرار الائتمان عنده).
+
+**الربط:** `users.erp_customer_id` ← المصدر. أكتر من مستخدم لنفس التاجر مسموح. ممنوع تغيير `erp_customer_id` من الستور.
+
+## جدول الأخطاء الموحّد
+
+| كود الـERP | رسالة الستور للعميل | حالة الأوردر |
+| --- | --- | --- |
+| `out_of_stock` | «الصنف ده خلص قبل ما نأكد طلبك» | `rejected_out_of_stock` |
+| `credit_limit` | «محتاج تحصيل قبل أوردر جديد» | `rejected_credit` |
+| `validation` | «في مشكلة في بيانات الطلب» | `failed_needs_review` |
+| `5xx`/timeout | «استلمنا طلبك — بانتظار تأكيد المخزن» | `pending_sync` |
