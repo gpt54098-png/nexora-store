@@ -272,3 +272,6 @@ tbody tr:hover { background: #fbfdff; }
   }
   .trader-bar .btn { flex: 1 1 auto; }
 }
+
+.qty-box.is-out { background: #f7f8fa; border-style: dashed; }
+.qty-box.is-out input { background: transparent; color: var(--muted); }
