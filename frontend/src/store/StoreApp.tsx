@@ -8,6 +8,7 @@ import CheckoutPage from './CheckoutPage';
 import ProductPage from './ProductPage';
 import Orders from './Orders';
 import Account from './Account';
+import PolicyPage from './PolicyPage';
 
 /** /store, /store/catalog, /store/product/:id — one small router, no dependency. */
 export default function StoreApp() {
@@ -27,11 +28,14 @@ export default function StoreApp() {
   }, []);
 
   const productMatch = path.match(/^\/store\/product\/(\d+)/);
+  const policyMatch = path.match(/^\/store\/policies\/([a-z]+)/);
 
   return (
     <div className="store-root">
       <CartProvider>
-        {productMatch ? (
+        {policyMatch ? (
+          <PolicyPage page={policyMatch[1] as 'shipping' | 'returns' | 'wholesale' | 'pricing'} />
+        ) : productMatch ? (
           <ProductPage id={Number(productMatch[1])} />
         ) : path.startsWith('/store/cart') ? (
           <CartPage />

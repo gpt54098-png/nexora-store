@@ -1413,3 +1413,58 @@
   background: var(--s-bg-alt);
 }
 .s-pay__single strong { font-size: var(--fs-sm); color: var(--s-ink); }
+
+/* ---- policy pages ------------------------------------------------------- */
+.s-policy { max-width: 62ch; padding-block: var(--sp-6) var(--sp-12); }
+.s-policy h2 { font-family: var(--f-display); font-size: 1.375rem; margin: var(--sp-6) 0 var(--sp-2); color: var(--s-ink); }
+.s-policy p, .s-policy li { color: var(--s-ink-soft); line-height: 1.9; }
+.s-policy ul { padding-inline-start: 1.1em; display: grid; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-4); }
+.s-policy strong { color: var(--s-ink); }
+.s-policy__banner {
+  border: 1px dashed var(--s-gold-ink);
+  border-radius: var(--r-lg);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--s-bg-alt);
+  font-size: var(--fs-sm);
+  color: var(--s-ink) !important;
+  margin-bottom: var(--sp-5);
+}
+.s-todo {
+  display: block;
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-inline-start: 2px solid var(--s-gold-ink);
+  background: var(--s-bg-alt);
+  font-size: var(--fs-sm);
+  color: var(--s-ink);
+}
+.s-todo__tag {
+  display: inline-block;
+  margin-inline-end: var(--sp-2);
+  padding: 1px 8px;
+  border-radius: var(--r-full);
+  background: var(--s-gold);
+  color: var(--c-cocoa-950);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.s-policy__table { display: grid; gap: 0; border-top: 2px solid var(--s-ink); margin: var(--sp-4) 0; }
+.s-policy__row {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 0.9fr 0.9fr 0.9fr;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--s-line);
+  font-size: var(--fs-sm);
+  color: var(--s-ink-soft);
+}
+.s-policy__row--head { color: var(--s-ink); font-weight: 600; font-size: var(--fs-xs); }
+.s-policy__nav { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-8); padding-top: var(--sp-4); border-top: 1px solid var(--s-line); }
+.s-policy__nav a { color: var(--s-ink); font-size: var(--fs-sm); text-decoration: underline; text-underline-offset: 4px; }
+
+@media (max-width: 767px) {
+  /* Keep every column: the minimum and the delivery window matter too much to drop.
+     The table scrolls sideways instead of hiding them. */
+  .s-policy__table { overflow-x: auto; }
+  .s-policy__table > .s-policy__row { min-width: 560px; font-size: var(--fs-xs); }
+}

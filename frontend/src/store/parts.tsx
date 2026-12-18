@@ -172,10 +172,21 @@ export function Footer() {
           <div>
             <h3>سياسات البيع</h3>
             <ul>
-              <li>الشحن والتوصيل</li>
-              <li>الاستبدال والاسترجاع</li>
-              <li>شروط حساب التجار</li>
-              <li>الأسعار والدفع</li>
+              {[
+                ['shipping', 'الشحن والتوصيل'],
+                ['returns', 'الاستبدال والاسترجاع'],
+                ['wholesale', 'شروط حساب التجار'],
+                ['pricing', 'الأسعار والدفع'],
+              ].map(([key, label]) => (
+                <li key={key}>
+                  <a
+                    href={`/store/policies/${key}`}
+                    onClick={(event) => { event.preventDefault(); go(`/store/policies/${key}`); }}
+                  >
+                    {label}
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
         </div>
