@@ -1,0 +1,113 @@
+# Running the ERP checkout gate (`nexora:verify-erp`)
+
+ADR-005 says `confirm_now` stays off until three things are proven on a real ERP:
+confirmation succeeds end to end, an insufficient-stock refusal leaves no partial
+order and no orphan hold, and a retry after a lost reply returns the same order.
+`nexora:verify-erp` proves them and prints the evidence.
+
+Written for someone who has never opened this repo.
+
+## 1. Prerequisites
+
+| Need | Version | Note |
+| --- | --- | --- |
+| PHP | 8.3+ | extensions: `pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `ctype`, `json`, `fileinfo`, `curl` |
+| Composer | 2.x | |
+| MySQL | 8.0+ | **SQLite will not work** — migration `2026_12_18_000011` runs `ALTER TABLE orders MODIFY … ENUM`, which SQLite rejects |
+| git | any | |
+| Node / npm | **not needed** | the verifier is a CLI command; there is no frontend build in this path |
+
+## 2. Clone and install
+
+```bash
+git clone --branch design/premium-commerce --depth 1 https://github.com/gpt54098-png/nexora-store.git
+cd nexora-store
+composer install --no-interaction --no-scripts
+cp .env.example .env
+```
+
+Edit `.env` so the database lines point at a MySQL 8 database this machine can write to:
+
+```
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=nexora_verify
+DB_USERNAME=<user>
+DB_PASSWORD=<password>
+```
+
+The ERP lines in `.env` can stay empty. Then:
+
+```bash
+php artisan key:generate
+php artisan migrate --force
+```
+
+`migrate` must finish with no errors. That is the only setup the verifier needs —
+no `npm install`, no `npm run build`, no web server.
+
+## 3. Run the gate
+
+```bash
+php artisan nexora:verify-erp \
+  --base-url=http://127.0.0.1:<erp port> \
+  --api-key=<api key> \
+  --product=<ERP product id (GUID)> \
+  --warehouse=<warehouse id> \
+  --create-product \
+  --qty=2
+```
+
+- `--create-product` creates the store-side product row bound to that ERP GUID. A fresh
+  database has no products, and the store will not sell a product it does not know.
+  `--price=100` sets its retail price (default 100).
+- `--mode=confirm_now` runs the same three checks through the atomic endpoint. Omit it to
+  use the configured mode (`draft_confirm`).
+- `--json` prints the whole result as JSON instead of the readable report.
+- `ERP_ENABLED`, `ERP_BASE_URL` and `ERP_API_KEY` in `.env` are irrelevant here: the
+  command enables the ERP in-process from its own flags.
+
+Exit code `0` means all three checks passed. Anything else means do not turn on
+`confirm_now`. Send back the full stdout (it contains every order id and stock number),
+or the `--json` output.
+
+## 4. What the ERP must answer
+
+| Call | Expected |
+| --- | --- |
+| `POST /sales-orders` | 201 `{"id","no","status":"Draft"}`; must honour `Idempotency-Key` and replay the same order for the same key |
+| `POST /sales-orders/{id}/confirm` | 200 `{"id","status":"Confirmed",…}` and the stock moves; `422 {"error":…,"code":"out_of_stock"}` when there is not enough |
+| `GET /sales-orders/by-external/{externalId}` | the order, or 404 when the ERP has none |
+| `GET /stock` | `[{"productId","warehouseId","qty","reserved","version"}]` — `available` is computed as `qty − reserved` |
+
+Authentication is `X-Api-Key: <api key>`.
+
+## 5. What it creates
+
+Three orders in the ERP and three in the store database, all labelled
+`VERIFY-ERP — …` in the customer name and notes, so they are easy to find and cancel.
+It **spends real stock** in the warehouse you point it at: `--qty` in check 1 and the
+same `--qty` again in check 3. Check 2 asks for `available + 1` and must not move stock.
+Reset the product's stock in the ERP afterwards.
+
+## 6. Reading the result
+
+Each check prints the store order number, the `external_id`, the ERP order id and the
+ERP's own `available` before and after. A passing run looks like:
+
+```
+✅ ١) تأكيد ناجح من الأول للآخر
+   حالة الستور: confirmed / http 201
+   رقم الأوردر: SO-261218-00001 | external_id: 01MA4Z… | ERP order id: <guid>
+   خصم المخزون: 2 (المطلوب 2)
+✅ ٢) رصيد مش كفاية: مفيش أوردر جزئي
+   أوردر مؤكد في الـERP: لأ | المخزون: 8 → 8 (متغيّرش)
+✅ ٣) إعادة إرسال بعد رد ضايع
+   بعد الإعادة: confirmed / ERP order id <guid> (نفسه)
+   أوردرات بنفس الـexternal_id: 1 (لازم ١) | خصم المخزون: 2 (مش 4)
+النتيجة: التلاتة نجحوا على الـERP ده.
+```
+
+The harness itself is tested on every build against a stateful fake ERP:
+`tests/Feature/Integration/VerifyErpCommandTest.php` (`php artisan test --filter=VerifyErpCommandTest`).
