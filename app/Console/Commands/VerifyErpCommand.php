@@ -38,6 +38,8 @@ class VerifyErpCommand extends Command
         {--warehouse= : warehouse id when the ERP has more than one}
         {--qty=1 : quantity for checks 1 and 3}
         {--mode= : draft_confirm or confirm_now (default: the configured order mode)}
+        {--create-product : create the store-side product row when the ERP product has none}
+        {--price=100 : retail price for a product created with --create-product}
         {--json : print the result as JSON}';
 
     protected $description = 'تحقق النقاط التلاتة في ADR-005 على ERP حقيقي قبل فتح confirm_now';
@@ -66,6 +68,14 @@ class VerifyErpCommand extends Command
         $mode = (string) ($this->option('mode') ?: config('services.erp.order_mode', 'draft_confirm'));
         $qty = max(1, (float) $this->option('qty'));
         $warehouse = $this->option('warehouse') ?: null;
+
+        // The command is self-contained: pointing it at an ERP is enough, whatever .env says.
+        config([
+            'services.erp.enabled' => true,
+            'services.erp.base_url' => $baseUrl,
+            'services.erp.api_key' => $apiKey,
+            'services.erp.order_mode' => $mode,
+        ]);
 
         $erp = new HttpErpClient(
             $baseUrl,
@@ -327,8 +337,21 @@ class VerifyErpCommand extends Command
             ->orWhere('erp_product_id', $needle)
             ->first();
 
+        if (! $product && $this->option('create-product')) {
+            $product = Product::create([
+                'name' => 'VERIFY-ERP صنف تحقق (staging)',
+                'sale_mode' => 'piece',
+                'base_unit' => 'piece',
+                'retail_price' => (float) $this->option('price'),
+                'erp_product_id' => $needle,
+                'is_active' => true,
+            ]);
+
+            $this->line('اتعمل صنف تحقق في الستور مربوط بالـERP: id='.$product->id.' → erp '.$needle);
+        }
+
         if (! $product) {
-            $this->error('مفيش صنف بالمعرّف ده: '.$needle);
+            $this->error('مفيش صنف بالمعرّف ده: '.$needle.' (زوّد --create-product لو الداتابيز جديدة)');
 
             return null;
         }

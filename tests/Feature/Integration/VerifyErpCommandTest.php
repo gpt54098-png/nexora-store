@@ -136,6 +136,27 @@ class VerifyErpCommandTest extends TestCase
         $this->assertSame(6.0, $this->erp->qty, 'الرفض مايخصمش، والإعادة ماتخصمش مرتين');
     }
 
+    public function test_it_enables_the_erp_itself_and_can_create_the_store_product(): void
+    {
+        // .env says the ERP is off and has no key: pointing the command at one is enough.
+        config()->set('services.erp.enabled', false);
+        config()->set('services.erp.base_url', null);
+        config()->set('services.erp.api_key', null);
+
+        $this->assertSame(0, \App\Models\Product::query()->count(), 'داتابيز جديدة من غير أصناف');
+
+        $this->artisan('nexora:verify-erp', [
+            '--base-url' => 'https://erp.test',
+            '--api-key' => 'test-key',
+            '--product' => 'G-1',
+            '--qty' => '2',
+            '--create-product' => true,
+        ])->assertExitCode(0);
+
+        $this->assertDatabaseHas('products', ['erp_product_id' => 'G-1']);
+        $this->assertSame(6.0, $this->erp->qty);
+    }
+
     public function test_it_refuses_to_start_when_the_product_has_less_stock_than_the_check_needs(): void
     {
         config()->set('services.erp.enabled', true);
