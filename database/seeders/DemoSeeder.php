@@ -80,6 +80,16 @@ class DemoSeeder extends Seeder
             ['phone' => '01111111111', 'company_name' => 'شركة تجريبية', 'credit_limit' => 20000],
         );
 
+        // One product carries a price agreed with this trader, so both price
+        // sources ("سعرك الخاص" and "سعر الجملة") are visible in the demo.
+        $negotiated = Product::where('name', 'شيكولاتة تجريبية بالبندق')->first();
+        if ($negotiated) {
+            \App\Models\TraderPrice::updateOrCreate(
+                ['trader_id' => $trader->id, 'product_id' => $negotiated->id],
+                ['price' => 265, 'carton_price' => 1380],
+            );
+        }
+
         // A demo trader login, so the wholesale screens can be shown.
         User::updateOrCreate(
             ['email' => 'trader@nexora.store'],

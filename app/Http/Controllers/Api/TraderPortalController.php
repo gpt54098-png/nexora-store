@@ -58,7 +58,15 @@ class TraderPortalController extends Controller
             ->orderBy('name')
             ->paginate($request->integer('per_page', 24));
 
-        $products->getCollection()->transform(function (Product $product) use ($trader) {
+        $ownPrices = $trader->prices()->get()->keyBy('product_id');
+
+        $products->getCollection()->transform(function (Product $product) use ($trader, $ownPrices) {
+            $own = $ownPrices->get($product->id);
+            // Say where the price came from: a price agreed with this trader, or the shop's wholesale price.
+            $priceSource = $own?->price !== null
+                ? 'trader'
+                : ($product->wholesale_price !== null ? 'wholesale' : 'retail');
+
             $unit = $product->sale_mode === 'weight' ? 'kilo' : 'piece';
             $available = (float) ($product->stock?->quantity ?? 0);
 
@@ -86,8 +94,10 @@ class TraderPortalController extends Controller
                 'sale_mode' => $product->sale_mode,
                 'base_unit' => $product->base_unit,
                 'unit' => $unit,
+                'unit_label' => $product->sale_mode === 'weight' ? 'كيلو' : 'قطعة',
                 'my_price' => $price,
-                'carton_price' => $carton,
+                'price_source' => $priceSource,
+                'carton_price' => $available <= 0 ? null : $carton,
                 'available' => $available,
                 'is_out' => $available <= 0,
             ];

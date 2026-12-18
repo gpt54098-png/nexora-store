@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { money, trim } from '../format';
+import { money, qty, trim } from '../format';
 
 export default function TraderPortal() {
   const [me, setMe] = useState<any>(null);
@@ -67,6 +67,10 @@ export default function TraderPortal() {
   if (!me) return <div className="spinner">جارٍ التحميل…</div>;
 
   const cartCount = Object.values(cart).reduce((sum, quantity) => sum + (quantity || 0), 0);
+  const cartTotal = Object.entries(cart).reduce((sum, [productId, quantity]) => {
+    const product = products.find((item) => item.id === Number(productId));
+    return sum + (product?.my_price ?? 0) * (quantity || 0);
+  }, 0);
 
   return (
     <div className="store">
@@ -78,9 +82,15 @@ export default function TraderPortal() {
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>حساب تاجر — أسعارك أنت</div>
           </div>
         </div>
-        <button className="btn btn-primary" onClick={() => void submitOrder()} disabled={cartCount === 0}>
-          تأكيد الأوردر ({cartCount})
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ textAlign: 'left', lineHeight: 1.25 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>إجمالي السلة</div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>{money(cartTotal)}</div>
+          </div>
+          <button className="btn btn-primary" onClick={() => void submitOrder()} disabled={cartCount === 0}>
+            تأكيد الأوردر
+          </button>
+        </div>
       </header>
 
       <div className="stats" style={{ marginBottom: 16 }}>
@@ -134,24 +144,31 @@ export default function TraderPortal() {
                     <tr key={product.id}>
                       <td data-label="الصنف" style={{ fontWeight: 600 }}>{product.name}</td>
                       <td data-label="سعرك" className="num">
-                        {product.my_price === null
-                          ? '—'
-                          : product.unit === 'kilo'
-                            ? `الكيلو ${money(product.my_price)}`
-                            : money(product.my_price)}
+                        {product.my_price === null ? (
+                          '—'
+                        ) : (
+                          <div>
+                            <div>{product.unit === 'kilo' ? `الكيلو ${money(product.my_price)}` : money(product.my_price)}</div>
+                            <div className={`price-tag ${product.price_source === 'trader' ? 'own' : ''}`}>
+                              {product.price_source === 'trader' ? 'سعرك الخاص' : 'سعر الجملة'}
+                            </div>
+                          </div>
+                        )}
                       </td>
                       <td data-label="سعر الكرتونة" className="num muted">{product.carton_price === null ? '—' : money(product.carton_price)}</td>
-                      <td data-label="المتاح">{product.is_out ? <span className="chip chip-out">خلص</span> : <span className="chip chip-ok">{trim(product.available)} {product.base_unit === 'gram' ? 'جرام' : 'قطعة'}</span>}</td>
+                      <td data-label="المتاح">{product.is_out ? <span className="chip chip-out">خلص</span> : <span className="chip chip-ok">{qty(product.available)} {product.base_unit === 'gram' ? 'جرام' : 'قطعة'}</span>}</td>
                       <td data-label="الكمية">
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={cart[product.id] ?? ''}
-                          onChange={(event) => setCart({ ...cart, [product.id]: Number(event.target.value) })}
-                          style={{ width: 90, border: '1px solid #d0d7e2', borderRadius: 8, padding: '6px 8px' }}
-                          disabled={product.is_out}
-                        />
+                        <div className="qty-box">
+                          <input
+                            type="number"
+                            min="0"
+                            step={product.unit === 'kilo' ? '0.25' : '1'}
+                            value={cart[product.id] ?? ''}
+                            onChange={(event) => setCart({ ...cart, [product.id]: Number(event.target.value) })}
+                            disabled={product.is_out}
+                          />
+                          <span className="qty-unit">{product.unit_label}</span>
+                        </div>
                       </td>
                     </tr>
                   ))}

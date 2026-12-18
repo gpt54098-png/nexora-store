@@ -63,3 +63,8 @@ export function orderWhatsappText(order: any, companyName = 'NEXORA Store'): str
 export function whatsappLink(phone: string, text: string): string {
   return `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(text)}`;
 }
+
+/** Quantities with thousands separators: 1,500 جرام not 1500. */
+export function qty(value: number): string {
+  return value.toLocaleString('en-US', { maximumFractionDigits: 3 });
+}
